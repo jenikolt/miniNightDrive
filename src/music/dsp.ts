@@ -179,7 +179,7 @@ export class Master {
   private w = 0;
   private g = 1;
   readonly delay: number;
-  constructor(private sr: number, private th: number, private ratio: number, private make: number, private top = 0.7) {
+  constructor(private sr: number, private th: number, private ratio: number, private make: number, private top = 0.64) {
     this.delay = Math.round(LOOK * sr);
     this.dl = new Float32Array(this.delay);
     this.dr = new Float32Array(this.delay);

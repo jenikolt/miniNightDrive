@@ -9,6 +9,8 @@ import { Pass } from './pass';
 const ROADL = 1,
   REARL = 2,
   GLOW = /^(sign|shopfront|glow\w+|vendingFace|facade|facadeGlass|halo|sky)$/,
+  /** Телефон: только крупное, остальное в мазках не разглядеть. */
+  LITE = /^(sign|shopfront|facade|facadeGlass|halo|sky)$/,
   RICH = /^(sign|shopfront|glow\w+|vendingFace|facade|facadeGlass|halo|sky|metalDark|metalPaint|signFrame|brick|concrete|cloth|carPaint|plasticCity)$/;
 export class Mirror {
   private rt: THREE.WebGLRenderTarget;
@@ -68,14 +70,14 @@ export class Mirror {
   /** Раз в секунду: новые предметы получают слои. */
   private tag() {
     const lv = this.ctx.quality.level,
-      re = lv > 2 ? RICH : GLOW;
+      re = lv > 2 ? RICH : lv > 1 ? GLOW : LITE;
     this.ctx.scene.traverse(o => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       const n = (Array.isArray(m.material) ? m.material[0] : m.material).name,
         on = !o.userData.noMirror && re.test(n);
       if (on) o.layers.enable(ROADL);
-      if ((!o.userData.noMirror && GLOW.test(n) && (lv > 1 || !/^facade/.test(n))) || n === 'road') o.layers.enable(REARL);
+      if ((!o.userData.noMirror && (lv > 1 ? GLOW : LITE).test(n) && (lv > 1 || !/^facade/.test(n))) || n === 'road') o.layers.enable(REARL);
     });
   }
   render(size: { w: number; h: number }) {

@@ -333,8 +333,8 @@ def paint(rec, w, h):
             s.put(text, (.16, .02, 0))
             s.tube(s.ring(text, t), H if 'hue' not in ex or kind != 'roof' else H, t, .9, .4)
         else:
-            if fk == 'brush':  # кисть тонка для щита: жирнее, иначе вдали пропадает
-                text = grow(text, m * .016)
+            if fk == 'brush' and not s.round:  # кисть тонка для щита: жирнее, иначе вдали пропадает
+                text = grow(text, m * .009)
             if st in ('box', 'bulb'):
                 s.put(grow(text, m * .02), (.1, 0, 0), .8)
             s.put(text, ink)
@@ -383,7 +383,7 @@ def shape(rec):
         return b, b * (2.2 if not sub and jp(main) else 1.5)
     if kind == 'lantern':
         return b, b * 1.1
-    r = ratio(main, fk) * (.7 if not sub else .5)
+    r = ratio(main, fk) * (.7 if not sub else .64 if ex.get('stripe') else .5)
     if kind == 'fascia':
         return b * min(7, max(2.8, r + (.9 if ex.get('ic') else 0) + .4)), b
     n = main.count('|') + 1

@@ -6,7 +6,7 @@ import { rng } from './rand';
 export const TAPE = {
   /** Плавание высоты: доля и частота, Гц. Медленное, среднее, дрожь. */
   wow: [
-    [0.0011, 0.55],
+    [0.0015, 0.55],
     [0.0005, 1.27],
     [0.00028, 7.3],
   ],
@@ -37,6 +37,8 @@ for (let p = 0; p <= PH; p++) {
   }
   for (let i = 0; i < TAPS; i++) SINC[p * TAPS + i] /= sum;
 }
+/** Динамик не ходит дальше упора: выше 0.52 звук скругляется, предел 0.7 (−3 дБ). */
+const cone = (x: number) => (x > 0.52 ? 0.52 + 0.17 * Math.tanh((x - 0.52) / 0.17) : x < -0.52 ? -0.52 + 0.17 * Math.tanh((x + 0.52) / 0.17) : x);
 export class Output {
   private bl = new Float32Array(SIZE);
   private br = new Float32Array(SIZE);
@@ -65,17 +67,22 @@ export class Output {
           new Biquad(RATE, 'hp', 58),
           new Biquad(RATE, 'low', 105, 0.8, 2),
           new Biquad(RATE, 'bell', 340, 0.8, -1.5),
-          new Biquad(RATE, 'bell', 2300, 0.7, 1.8),
+          new Biquad(RATE, 'bell', 2300, 0.7, 1),
           new Biquad(RATE, 'high', 6500, 0.7, -3),
           new Biquad(RATE, 'lp', TAPE.top, 0.62),
         ]
-      : [new Biquad(RATE, 'hp', 30)];
+      : [];
   }
   /** Записать n отсчётов (l и r портятся). */
   push(l: Float32Array, r: Float32Array, n: number) {
     if (this.tape) this.colour(l, r, n);
     for (const f of this.f) f.run(l, r, n);
     if (this.tape && this.cabin) this.walls(l, r, n);
+    if (this.tape)
+      for (let i = 0; i < n; i++) {
+        l[i] = cone(l[i]);
+        r[i] = cone(r[i]);
+      }
     for (let i = 0; i < n; i++) {
       const q = this.w++ & (SIZE - 1);
       this.bl[q] = l[i];

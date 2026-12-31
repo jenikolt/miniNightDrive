@@ -158,7 +158,7 @@ export class City implements CityView {
     todo.sort((p, q) => p.d - q.d || p.i - q.i || p.j - q.j);
     for (const t of todo) this.begin(t.i, t.j);
     this.specials = this.specials.filter(s => Math.hypot(s.x - x, s.z - z) < 1100);
-    this.texts.forget(x, z, 1300);
+    if (this.tick % 900 === 0) this.texts.forget(x, z, 1300);
   }
   /** Одна порция работы. Счёт в порциях, а не во времени: город не зависит от скорости машины. */
   private work() {

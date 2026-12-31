@@ -55,7 +55,9 @@ export class Mixer {
   private chKeys = new Chorus(RATE, 0.62, 0.0014, 0.55);
   private chGtr = new Chorus(RATE, 0.48, 0.0019, 0.5);
   private eq: { b: number; f: Biquad }[];
-  private master = new Master(RATE, 0.12, 2, 1);
+  private master = new Master(RATE, 0.14, 1.8, 1.3);
+  /** Общий тон: меньше гнусавой середины, больше воздуха. */
+  private tone = [new Biquad(RATE, 'bell', 650, 0.8, -3), new Biquad(RATE, 'high', 3200, 0.7, 3.5), new Biquad(RATE, 'hp', 32)];
   private patch: ReturnType<typeof patches>;
   private pitched: Record<string, Smp[]> = {};
   private r = rng(7);
@@ -88,6 +90,7 @@ export class Mixer {
       { b: BUS.bass, f: new Biquad(RATE, 'bell', 900, 0.9, 3) },
       { b: BUS.bell, f: new Biquad(RATE, 'hp', 260) },
       { b: BUS.lead, f: new Biquad(RATE, 'hp', 180) },
+      { b: BUS.lead, f: new Biquad(RATE, 'bell', 2800, 0.8, 3) },
     ];
   }
   private near(set: Smp[], key: number, layer: number): Smp {
@@ -199,6 +202,7 @@ export class Mixer {
       for (let i = 0; i < n; i++) z[i] = (x[i] + y[i]) * 0.5 * LEVEL.lead;
       this.echo.run(z, L, R, n, 0.17);
       this.rev.run(send, L, R, n);
+      for (const f of this.tone) f.run(L, R, n);
       this.master.run(L, R, n);
     }
     const f = this.fade,

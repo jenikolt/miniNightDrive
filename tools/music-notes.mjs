@@ -64,6 +64,7 @@ const SETS = {
   },
   bass: {
     kbps: 64,
+    th: 0.16,
     list: [
       ...every(28, 52, 3).flatMap(n => ['mp', 'f'].map((l, v) => ({ repo: 'basses', file: `Samples/darkblack/reg/darkblack_${NAMES[n % 12]}${n / 12 | 0}_${l}_rr1.wav`, note: n, v, sec: 1.9, fx: d => hp(d, 32) }))),
       // глухие удары: нота 0..3
@@ -72,6 +73,7 @@ const SETS = {
   },
   guitar: {
     kbps: 64,
+    th: 0.08,
     list: [
       // короткие: слой 0 и 1 — два разных удара
       ...every(55, 79, 3).flatMap(n => [1, 2].map(r => ({ repo: 'guitars', file: `Samples/black/stac/staccato_${NAMES[n % 12]}${n / 12 | 0}_rr${r}.wav`, note: n, v: r - 1, sec: 0.42, fx: d => bell(hp(d, 170), 3600, 5, 0.7) }))),
@@ -83,6 +85,7 @@ const SETS = {
   },
   vibes: {
     kbps: 56,
+    th: 0.06,
     // в именах файлов октава ниже звучащей
     list: [['F2', 53], ['A2', 57], ['C3', 60], ['E3', 64], ['G3', 67], ['B3', 71], ['D4', 74], ['F4', 77], ['A4', 81], ['C5', 84]].map(([f, n]) => ({
       repo: 'vcsl',
@@ -130,11 +133,12 @@ for (const [name, set] of Object.entries(SETS)) {
     rows = [];
   let at = MARK + 0.05;
   for (const it of set.list) {
-    let d = onset(decode(await get(it.repo, it.file)), 0.02, 0.0015);
+    // у щипка перед звуком слышен шорох пальца: начало — там, где струна уже звучит, иначе бас отстаёт от бочки как попало
+    let d = onset(decode(await get(it.repo, it.file)), set.th ?? 0.02, 0.002);
     d = d.slice(0, Math.round(it.sec * SR));
     let key = it.key ?? it.note;
     if (it.note !== undefined) {
-      const f = pitch(d, hz(it.note) * 0.955, hz(it.note) * 1.047, 0.08, 0.6);
+      const f = pitch(d, hz(it.note) * 0.955, hz(it.note) * 1.047, 0.05, Math.min(0.6, it.sec - 0.1));
       key = 69 + 12 * Math.log2(f / 440);
       if (Math.abs(key - it.note) > 0.6) throw new Error(`${it.file}: звучит ${key.toFixed(2)}, ждали ${it.note}`);
     }

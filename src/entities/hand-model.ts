@@ -126,7 +126,6 @@ export class HandModel {
   ) {
     const { root } = this;
     root.name = side > 0 ? 'handRight' : 'handLeft';
-    root.userData.dynamic = true;
     // левая рука — отражение: three сам меняет обход граней при отрицательном определителе
     if (side < 0) {
       root.scale.x = -1;
@@ -161,6 +160,7 @@ export class HandModel {
         b.matrixAutoUpdate = false;
         const m = new THREE.Mesh(g, ctx.mats.get('sleeve'));
         m.frustumCulled = false;
+        b.userData.mover = true;
         b.add(m);
         root.add(b);
         this.bones.set(n, { bone: b, bind: new THREE.Matrix4() });
@@ -168,9 +168,15 @@ export class HandModel {
     if (side < 0 && ctx.assets.has('watch')) {
       this.watch = ctx.assets.model('watch');
       this.watch.matrixAutoUpdate = false;
+      this.watch.userData.mover = true;
       root.add(this.watch);
     }
     for (const n of FINGERS) for (let i = 1; i < 4; i++) this.digits.push(this.bones.get(n + i));
+  }
+  /** Сетки склеены с салоном, поэтому рука прячется сжатием костей. */
+  show(on: boolean) {
+    const k = on ? 1 : 1e-4;
+    this.root.scale.set(this.side * k, k, k);
   }
   private put(b: Bone | undefined, m: THREE.Matrix4) {
     if (b) b.bone.matrix.multiplyMatrices(m, b.bind);

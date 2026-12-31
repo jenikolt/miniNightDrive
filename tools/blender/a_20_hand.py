@@ -242,7 +242,7 @@ def nail(n):
     o2 = len(V)
     for i in rim:
         out = V[i] - mid; out = out - up * (out @ up)
-        V.append(V[i] - up * .0014); N.append(nrm(N[i] + .8 * nrm(out))); UV.append(UV[i])
+        V.append(V[i] - up * .0034 - out * .06); N.append(nrm(N[i] + .8 * nrm(out))); UV.append(UV[i])
     for a in range(len(rim)):
         b = (a + 1) % len(rim)
         F += [[rim[a], rim[b], o2 + b], [rim[a], o2 + b, o2 + a]]

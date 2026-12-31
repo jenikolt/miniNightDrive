@@ -152,7 +152,9 @@ export class Field {
         s = best[k] - cut;
       this.v.copy(l.pos).applyMatrix4(ctx.car.inverse);
       P.set(this.v.x, this.v.y, this.v.z, 0.012 + Math.min(0.12, (l.hw + l.hh) / Math.max(4, this.v.length())));
-      C.set(l.color.r * s, l.color.g * s, l.color.b * s, s);
+      // натрий в салоне чуть бледнее: иначе кожа становится оранжевой
+      const w = (l.color.r + l.color.g + l.color.b) * 0.12;
+      C.set((l.color.r * 0.64 + w) * s, (l.color.g * 0.64 + w) * s, (l.color.b * 0.64 + w) * s, s);
     }
     const e = 1 - Math.exp(-6 * dt),
       G = ART[A.GLOW];

@@ -22,12 +22,14 @@ ${COMMON}
 void main() {
   float y = vU.y, t = aTIME + vS * 40.0, x = ( vU.x - 0.5 ) * 2.0 - ( 0.35 * y * y * sin( t * 0.35 + y * 2.0 ) );
   /* у люка узко и плотно, выше расходится и тает */
-  float w = 0.16 + 0.72 * pow( y, 0.7 ), body = smoothstep( 1.0, 0.1, abs( x ) / w );
+  float w = 0.22 + 0.70 * pow( y, 0.55 ), body = smoothstep( 1.0, 0.1, abs( x ) / w );
   float n = texture2D( tN, vec2( x * 0.16 / ( 0.5 + y ) + vS, y * 0.30 - t * 0.115 ) ).r, n2 = texture2D( tN, vec2( x * 0.33 + vS * 3.0, y * 0.62 - t * 0.19 ) ).g;
   float a = body * smoothstep( 0.36, 0.72, n * 0.65 + n2 * 0.35 + 0.16 * ( 1.0 - y ) ) * smoothstep( 1.0, 0.35, y ) * smoothstep( 0.0, 0.05, y );
   vec3 V = cameraPosition - vP; float d = length( V );
-  a *= 0.62 * smoothstep( 1.5, 6.0, d ) * ( 1.0 - 0.7 * aCOVER );
-  vec3 c = streetHue( vP.xz, 2.0 ) * ( 0.55 - 0.2 * y ) + aGLOW * 0.30 + headlight( vP, V / d ) * 0.35;
+  a *= 0.5 * smoothstep( 1.5, 6.0, d ) * ( 1.0 - 0.7 * aCOVER );
+  /* пар белёсый: огни его только подкрашивают, иначе издали похож на костёр */
+  vec3 s = streetHue( vP.xz, 3.0 ); s = mix( vec3( dot( s, vec3( 0.3, 0.5, 0.2 ) ) ) * vec3( 0.95, 0.97, 1.08 ), s, 0.3 );
+  vec3 c = s * ( 0.50 - 0.15 * y ) + aGLOW * 0.35 + headlight( vP, V / d ) * 0.35;
   gl_FragColor = vec4( fogged( c, vP ), a );
 }`,
   });

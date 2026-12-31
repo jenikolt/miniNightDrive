@@ -400,6 +400,9 @@ export class Roads {
     }
     this.road.show(streetsSeen.list);
     this.cross.show(nodesSeen.list);
+  }
+  /** Тротуары — только в конусе взгляда: в зеркалах их нет. */
+  showSides(seen: readonly Seen[]) {
     for (const p of [this.walk, this.curb, this.corner, this.edge]) p.show(seen);
   }
   shift(dx: number, dz: number) {

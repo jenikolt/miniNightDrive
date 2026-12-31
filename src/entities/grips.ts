@@ -5,6 +5,8 @@ import { DEG, vec, type Frame, type V } from './maths';
 import { Skeleton, type Pose } from './skeleton';
 /** Расстояние от точки предмета (его координаты) до поверхности, м; внутри — меньше нуля. */
 export type Sdf = (x: number, y: number, z: number) => number;
+/** Размеры предметов под пальцами, м. */
+export const SIZE = { knob: 0.0245, stalk: 0.0068, brake: 0.0174, key: 0.008, dial: 0.018, tape: 0.012, mirror: 0.03 };
 const { radius: R, rim: TUBE } = CABIN.wheel;
 export const rimSdf =
   (fat = 0): Sdf =>
@@ -106,7 +108,7 @@ export function close(s: Skeleton, H: THREE.Matrix4, sdf: Sdf, from: Pose, o: Cl
   return pose;
 }
 const LO = [-30, -20, -15, -20],
-  HI = [40, 75, 55, 70];
+  HI = [78, 75, 55, 70];
 /** Большой палец: подушечка и средняя фаланга ложатся на предмет, поза недалеко от исходной. */
 function closeThumb(s: Skeleton, H: THREE.Matrix4, sdf: Sdf, pose: Pose, from: Pose, gap: number) {
   const cost = () => {

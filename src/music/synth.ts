@@ -88,7 +88,7 @@ export function drums(sr: number): Bank {
       for (let i = 0; i < o.length; i++) o[i] *= d(i / sr) * Math.min(1, (i / sr) * 2500);
       return tail(o);
     };
-  const hat = [0, 1, 2].map(v => one(metal(0.09, t => Math.exp(-t * (62 + v * 9)), 6200 + v * 300), v)),
+  const hat = [0, 1, 2].map(v => one(metal(0.16, t => Math.exp(-t * (36 + v * 5)), 6200 + v * 300), v)),
     open = [0, 1].map(v => one(metal(0.42, t => Math.exp(-t * 8.5), 5600 + v * 250), v)),
     crash = [one(metal(2.3, t => 0.35 * Math.exp(-t * 14) + 0.65 * Math.exp(-t * 2.1), 3000, 0.75), 0, metal(2.3, t => 0.35 * Math.exp(-t * 14) + 0.65 * Math.exp(-t * 2.1), 3050, 0.75))],
     rim = [one(make(0.08, t => (Math.sin(TAU * 1720 * t) * Math.exp(-t * 95) + 0.7 * Math.sin(TAU * 478 * t) * Math.exp(-t * 70)) * Math.min(1, t * 3000)))],
@@ -203,11 +203,11 @@ export function waves(sr: number): Bank {
     return { key, layer: 0, l, loop: 0 };
   });
   return {
-    pad: set([52, 58, 64, 70, 76], 16, 26, (h, f) => (1 / h) * roll(f, 1500, 2.4)),
-    strings: set([62, 68, 74, 80, 86], 16, 34, (h, f) => (1 / h ** 0.85) * roll(f, 4200, 3)),
-    brass: set([58, 64, 70, 76, 82], 15, 11, (h, f) => (1 / h ** 0.75) * roll(f, 5200, 3)),
+    pad: set([52, 58, 64, 70, 76], 16, 15, (h, f) => (1 / h) * roll(f, 1500, 2.4)),
+    strings: set([62, 68, 74, 80, 86], 16, 21, (h, f) => (1 / h ** 0.85) * roll(f, 4200, 3)),
+    brass: set([58, 64, 70, 76, 82], 15, 7, (h, f) => (1 / h ** 0.75) * roll(f, 5200, 3)),
     // меандр с мягким верхом: теплее пилы, рядом с флейтой и лириконом
-    synth: set([60, 66, 72, 78, 84, 90], 14, 2.2, (h, f) => (h % 2 ? 1 / h : 0.38 / h) * roll(f, 3600, 2.6)),
+    synth: set([60, 66, 72, 78, 84, 90], 15, 2, (h, f) => (h % 2 ? 1 / h : 0.38 / h) * roll(f, 3600, 2.6)),
     bell,
   };
 }

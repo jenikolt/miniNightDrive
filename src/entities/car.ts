@@ -6,6 +6,7 @@ import { CABIN } from '../core/layout';
 import { damp } from '../core/anim';
 import { KEY_TURN, MIRROR, at3, controls, dial, gate, stickTilt, tapeAt } from './controls';
 import { DEG, vec } from './maths';
+import { weld } from './weld';
 /** Половина периода поворотника, с. */
 const TICK = 0.34,
   /** Шкалы щитка — рисунок художника: 0 вверх, + против часовой. */
@@ -20,7 +21,8 @@ interface Node {
 }
 export function createCar(ctx: Ctx): Part {
   const c = controls(ctx),
-    { assets, cabin, mats } = ctx,
+    { assets, mats } = ctx,
+    cabin = new THREE.Group(),
     nodes = new Map<string, Node>(),
     q = new THREE.Quaternion(),
     e = new THREE.Euler();
@@ -29,7 +31,6 @@ export function createCar(ctx: Ctx): Part {
     if (!assets.has(name)) return null;
     const m = assets.model(name);
     m.position.set(at[0], at[1], at[2]);
-    if (moving.length) m.userData.dynamic = true;
     for (const n of moving) {
       const o = m.getObjectByName(n);
       if (o) nodes.set(`${id}.${n}`, { o, q: o.quaternion.clone(), p: o.position.clone() });
@@ -42,10 +43,13 @@ export function createCar(ctx: Ctx): Part {
     const n = nodes.get(key);
     if (n) n.o.quaternion.copy(n.q).multiply(q.setFromEuler(e.set(x, y, z)));
   };
+  cabin.name = 'cabinRig';
+  cabin.userData.dynamic = true;
+  ctx.cabin.add(cabin);
   put('cabinShell');
   const wheel = put('wheel', CABIN.wheel.at, ['spin']);
   if (wheel) wheel.rotation.x = -CABIN.wheel.tilt;
-  else rough(ctx, nodes);
+  else rough(ctx, nodes, cabin);
   put('stalkSignal', CABIN.signal.root, ['lever']);
   put('stalkWiper', CABIN.wipers.root, ['lever']);
   put('shifter', CABIN.shifter.pivot, ['stick']);
@@ -62,28 +66,22 @@ export function createCar(ctx: Ctx): Part {
   for (const g of ['glassFront', 'glassLeft', 'glassRight']) put(g);
   /** Лампа щитка: своя яркость у своей копии материала. */
   const lamp = (root: THREE.Object3D | null | undefined, name: MatName) => {
-    const own: THREE.MeshStandardMaterial[] = [],
-      src = mats.get(name);
+    const src = mats.get(name),
+      own = src.clone() as THREE.MeshStandardMaterial;
     root?.traverse(o => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      const f = (x: THREE.Material) => {
-        if (x !== src) return x;
-        const k = x.clone() as THREE.MeshStandardMaterial;
-        own.push(k);
-        return k;
-      };
-      m.material = Array.isArray(m.material) ? m.material.map(f) : f(m.material);
+      m.material = Array.isArray(m.material) ? m.material.map(x => (x === src ? own : x)) : m.material === src ? own : m.material;
     });
     return (v: number) => {
-      for (const m of own) m.emissiveIntensity = v;
+      own.emissiveIntensity = v;
     };
   };
   const at = (k: string) => nodes.get(k)?.o,
     left = lamp(at('dials.arrowLeft'), 'lampGreen'),
     right = lamp(at('dials.arrowRight'), 'lampGreen'),
     red = lamp(at('dials.brakeLamp'), 'lampRed'),
-    faces = [lamp(dials, 'dialFace'), lamp(dials, 'dialNeedle'), lamp(stereo, 'stereoGlow'), lamp(stereo, 'dialNeedle')],
+    faces = [lamp(dials, 'dialFace'), lamp(cabin, 'dialNeedle'), lamp(stereo, 'stereoGlow')],
     show = { speed: 0, rev: 0, lit: 1, fuel: 0.72, temp: 0.2, station: 0, glowL: 0, glowR: 0, fob: 0, fobV: 0 },
     p = vec();
   c.now.volume = dial(ctx.settings.music);
@@ -115,6 +113,14 @@ export function createCar(ctx: Ctx): Part {
     turn('mirror.glass', MIRROR.x + s.mirrorY, MIRROR.y + s.mirrorX, 0);
   };
   c.apply();
+  // стекло зеркала показывает своё, поэтому отдельно
+  c.rig = cabin;
+  c.join = () => {
+    c.join = () => {};
+    const kit = [...nodes].filter(([k]) => !k.startsWith('carBody')).map(([, n]) => n.o);
+    cabin.traverse(o => o.userData.mover && kit.push(o));
+    weld(cabin, kit, m => (m.material as THREE.Material).name === 'mirrorGlass');
+  };
   const body = put('carBody', undefined, ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'doorFL'], ctx.scene);
   if (body) {
     body.matrixAutoUpdate = false;
@@ -205,7 +211,8 @@ export function createCar(ctx: Ctx): Part {
       const a = REST + car.wiper * SWEEP;
       turn('blade0.arm', 0, 0, a);
       turn('blade1.arm', 0, 0, a);
-      for (const b of blades) if (b) b.visible = !out;
+      // снаружи свои щётки у кузова
+      for (const b of blades) b?.scale.setScalar(out ? 1e-4 : 1);
       if (body) {
         body.visible = out;
         if (out) {
@@ -215,18 +222,21 @@ export function createCar(ctx: Ctx): Part {
           for (const w of ['wheelRL', 'wheelRR']) turn('carBody.' + w, -car.odo / 0.305, 0, 0);
         }
       }
-      if (!c.hands) c.apply();
+      if (!c.hands) {
+        c.join();
+        c.apply();
+      }
     },
   };
 }
 /** Нет модели руля — кольцо и перекладина. */
-function rough(ctx: Ctx, nodes: Map<string, Node>) {
+function rough(ctx: Ctx, nodes: Map<string, Node>, cabin: THREE.Object3D) {
   const g = new THREE.Group(),
     o = new THREE.Mesh(new THREE.TorusGeometry(CABIN.wheel.radius, CABIN.wheel.rim, 10, 48), ctx.mats.get('rimLeather'));
   g.position.copy(at3(CABIN.wheel.at));
   g.rotation.x = -CABIN.wheel.tilt;
   o.add(new THREE.Mesh(new THREE.BoxGeometry(CABIN.wheel.radius * 2, 0.03, 0.02), ctx.mats.get('dashHard')));
   g.add(o);
-  ctx.cabin.add(g);
+  cabin.add(g);
   nodes.set('wheel.spin', { o, q: new THREE.Quaternion(), p: vec() });
 }

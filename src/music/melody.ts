@@ -99,7 +99,8 @@ export const under = (c: At, m: { at: number; len: number }) => c(m.at % 8 >= 6 
 /** 0 — звук аккорда, 1 — на полтона выше звука аккорда. */
 function harsh(c: Chord, n: number): number {
   const i = from(c, n);
-  if (c.tones.some(t => mod(t) === i)) return i === 0 && c.tones.includes(11) ? 0.35 : 0;
+  // густые краски (♭9, ♯9, ♯5) хороши проходом, но долго на них не стоят
+  if (c.tones.some(t => mod(t) === i)) return (i === 0 && c.tones.includes(11)) || c.tones.some(t => (t === 13 || t === 15 || t === 8) && mod(t) === i) ? 0.4 : 0;
   return c.tones.some(t => mod(t + 1) === i) ? 1 : 0.3;
 }
 /** Поправить ноту под аккорд, если она долгая и мешает или вышла из лада. */
@@ -117,7 +118,8 @@ function walk(r: Rnd, rh: string, base: number, c: At, first: number, v: Voice, 
   const aim = AIM[v],
     ns = parse(rh),
     out: Mel[] = [];
-  let n = first,
+  // сдвинутый мотив мог уйти из регистра: продолжение начинаем внутри него
+  let n = Math.max(aim.lo + 2, Math.min(aim.hi - 2, first)),
     leap = 0,
     same = 0;
   ns.forEach((m, i) => {
@@ -142,7 +144,7 @@ function walk(r: Rnd, rh: string, base: number, c: At, first: number, v: Voice, 
         if (last && target) x *= target.includes(mod(q)) ? 6 : 0.08;
         opts.push({ q, w: x });
       }
-      const q = weigh(r, opts, o => o.w).q;
+      const q = opts.length ? weigh(r, opts, o => o.w).q : snap(ch.scale, aim.mid);
       leap = Math.abs(q - n) > 5 ? Math.sign(q - n) : 0;
       same = q === n ? same + 1 : 0;
       n = q;
@@ -190,6 +192,12 @@ export function alike(a: Mel[], b: Mel[]): number {
   for (let i = 0; i < Math.min(x.length, y.length); i++) s += x[i] === y[i] ? 1 : Math.sign(x[i]) === Math.sign(y[i]) ? 0.7 : Math.abs(x[i] - y[i]) < 3 ? 0.3 : 0;
   return s / n;
 }
+/** Есть за что зацепиться: один-два хода от большой терции и долгая нота, взятая раньше доли. */
+function hook(c: Mel[]): number {
+  const big = signs(c).filter(x => Math.abs(x) >= 4 && Math.abs(x) <= 9).length,
+    sync = c.some(m => m.at % 4 !== 0 && m.len >= 3);
+  return (big === 1 || big === 2 ? 0.6 : 0) + (sync ? 0.4 : 0);
+}
 export interface Judged {
   score: number;
   by: Record<string, number>;
@@ -227,6 +235,9 @@ export function judge(ns: Mel[], cells: Mel[][], c: At, v: Voice, ends: number[]
       steps: curve(steps, v === 'solo' ? 0.6 : 0.64, 0.22),
       recover: leaps.length ? share(leaps.filter(([x, y]) => y === undefined || (x * y <= 0 && Math.abs(y) <= 4)), leaps) : 0.8,
       rough: Math.min(1, d.filter(x => [6, 10, 11].includes(Math.abs(x)) || Math.abs(x) > 12).length / 2),
+      wide: Math.min(1, Math.max(0, d.filter(x => Math.abs(x) >= 8).length - 1) / 2),
+      hook: hook(cells[0]),
+      out: Math.min(1, keys.filter(k => k < aim.lo || k > aim.hi).length / 3),
       range: curve(hi - lo, v === 'verse' ? 10 : 12.5, 4),
       place: curve(keys.reduce((a, b) => a + b, 0) / keys.length, aim.mid, 3.5),
       peak: (keys.filter(k => k === hi).length <= 2 ? 0.6 : 0.1) + 0.4 * curve(place, 0.62, 0.25),

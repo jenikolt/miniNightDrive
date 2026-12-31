@@ -84,7 +84,7 @@ export const glassU = {
   /** Оси щёток на стекле, м от середины нижнего края (x вправо, y вверх по стеклу). */
   uPiv: { value: new THREE.Vector4(-0.534, 0.004, 0.082, -0.038) },
   /** Углы дуги при фазе 0 и 1; радиусы. */
-  uArc: { value: new THREE.Vector4(0.04, 1.75, 0.1, 0.515) },
+  uArc: { value: new THREE.Vector4(0, 1.658, 0.1, 0.515) },
   uGl: { value: new THREE.Vector4(0, 1, 0, 0) },
   uRes: { value: new THREE.Vector2(1, 1) },
   uFlow: { value: new THREE.Vector3() },

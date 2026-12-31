@@ -4,10 +4,9 @@ import palette from '../art/palette.json';
 import type { Block, House, SignSpec } from '../sim/schema';
 import type { Ctx } from '../core/types';
 import { Pool } from '../core/pool';
-import { signRow, type SignText } from './signs';
+import { SIGNS, signNamed, signRow, type SignText } from './signs';
 import { chance, onHouse, place, PropPool, type LampBook } from './kit';
 import type { Chunks } from './chunks';
-import { signMaterial } from './sign-plain';
 /** Плоский короб 1×1×1: лица ±z читаются с обеих сторон, бока берут тёмный край надписи. */
 export function boxGeo(sides = true) {
   const p: number[] = [],
@@ -110,6 +109,8 @@ const lin = (h: string) => new THREE.Color(h).toArray(),
 export class SignLayer {
   private box: Pool;
   private boxLo: Pool;
+  /** Только телефон: дальние щиты без отражения, там они мельче точки. */
+  private boxFar: Pool | null = null;
   private disc: Pool;
   private lantern: Pool;
   private arm: PropPool;
@@ -119,23 +120,29 @@ export class SignLayer {
     private lamps: LampBook,
     private chunks: Chunks,
   ) {
-    const mat = signMaterial(ctx),
+    const mat = ctx.mats.get('sign'),
       attrs = { aUv: 4, aGlow: 4 },
       low = ctx.quality.level < 2;
     // вдали бока короба не видны: только два лица
-    const cut = low ? 60 : 130;
+    const cut = low ? 40 : 130;
     this.box = new Pool(boxGeo(), mat, { max: 20000, attrs, range: cut });
-    this.boxLo = new Pool(boxGeo(false), mat, { max: 20000, attrs, from: cut + 1e-3 });
-    this.disc = new Pool(discGeo(low ? 14 : 24), mat, { max: 1600, attrs, range: low ? 150 : 260 });
-    this.lantern = new Pool(lanternGeo(low ? 4 : 7, low ? 4 : 6), mat, { max: 2600, attrs, range: low ? 90 : 150 });
-    this.arm = new PropPool(ctx, 'signArm', { max: low ? 12000 : 24000, range: low ? 25 : 70, flat: true, box: ['signFrame', 0.06, 0.06, 0.3] });
+    this.boxLo = new Pool(boxGeo(false), mat, { max: 20000, attrs, from: cut + 1e-3, range: low ? 130 : Infinity });
+    if (low) {
+      this.boxFar = new Pool(boxGeo(false), mat, { max: 20000, attrs, from: 130 + 1e-3, range: 340 });
+      this.boxFar.mesh.name = 'decor:sign:boxFar';
+      this.boxFar.mesh.userData.noMirror = true;
+      ctx.scene.add(this.boxFar.mesh);
+    }
+    this.disc = new Pool(discGeo(low ? 10 : 24), mat, { max: 1600, attrs, range: low ? 90 : 260 });
+    this.lantern = new Pool(lanternGeo(low ? 4 : 7, low ? 4 : 6), mat, { max: 2600, attrs, range: low ? 70 : 150 });
+    this.arm = new PropPool(ctx, 'signArm', { max: low ? 1 : 24000, range: 70, flat: true, box: ['signFrame', 0.06, 0.06, 0.3] });
     for (const [n, p] of [['box', this.box], ['boxLo', this.boxLo], ['disc', this.disc], ['lantern', this.lantern]] as const) {
       p.mesh.name = 'decor:sign:' + n;
       ctx.scene.add(p.mesh);
     }
   }
   get pools(): Pool[] {
-    return [this.box, this.boxLo, this.disc, this.lantern, ...this.arm.pools];
+    return [this.box, this.boxLo, ...(this.boxFar ? [this.boxFar] : []), this.disc, this.lantern, ...this.arm.pools];
   }
   *build(b: Block): Generator<void, void, void> {
     for (const h of b.houses) {
@@ -207,6 +214,13 @@ export class SignLayer {
     this.board(key, place(ctx, spot.x, s.y, spot.z, h.yaw, W, H, roof ? 0.4 : 0.2), ...t.uv, hue, k, blink, seed);
     this.glow(key, t, hue, k, s.y, W, H, h.yaw);
   }
+  /** Световая табличка на предмете: пояс телефонной будки. Точка абсолютная, вписать в w×h. */
+  plate(key: string, title: string, x: number, y: number, z: number, yaw: number, w: number, h: number) {
+    const t = SIGNS.fascia[signNamed(title)];
+    if (!t) return;
+    const H = Math.min(h, w / t.aspect);
+    this.board(key, place(this.ctx, x, y, z, yaw, H * t.aspect, H, 0.03), ...t.uv, t.hue, 1, 0, 0);
+  }
   /** Полоса над стеклом магазинчика: надпись посередине, полосы того же щита тянутся до краёв. */
   private konbini(key: string, h: House, t: SignText, hue: number, seed: number) {
     const { ctx, spot } = this,
@@ -229,8 +243,10 @@ export class SignLayer {
   private board(key: string, m: THREE.Matrix4, ...v: number[]) {
     this.box.add(key, m, ...v);
     this.boxLo.add(key, m, ...v);
+    this.boxFar?.add(key, m, ...v);
   }
   private arms(key: string, h: House, at: number, y: number, dy: number) {
+    if (this.ctx.quality.level < 2) return; // на экране телефона кронштейн тоньше точки
     onHouse(h, at, 0, this.spot);
     this.arm.add(key, place(this.ctx, this.spot.x, y - dy, this.spot.z, h.yaw));
   }

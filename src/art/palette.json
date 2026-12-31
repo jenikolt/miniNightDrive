@@ -18,11 +18,11 @@
   },
   "mat": {
     "dash": "#1d1b1e", "dashHard": "#141316", "dashTrim": "#8a8680", "rimLeather": "#191517", "chrome": "#c8c8cc",
-    "fabricSeat": "#3a3038", "headliner": "#7d7570", "carpet": "#1c1a1f", "rubber": "#0e0e10",
+    "fabricSeat": "#3a3038", "headliner": "#4c4745", "carpet": "#1c1a1f", "rubber": "#0e0e10",
     "dialFace": "#0b0b0c", "dialNeedle": "#ff6a2a", "stereoFace": "#17171a", "stereoGlow": "#0b0d0a",
     "lampGreen": "#0c2a12", "lampRed": "#2a0a08", "cassette": "#c9bfa8", "mirrorGlass": "#101018", "carGlass": "#8090a0",
     "carPaint": "#23364a", "paperTag": "#d8c39a",
-    "skin": "#c4977c", "nail": "#d8a68c", "sleeve": "#4a4436", "cuff": "#3b362b",
+    "skin": "#b9947f", "nail": "#d8a68c", "sleeve": "#4a4436", "cuff": "#3b362b",
     "watchCase": "#b9b4a8", "watchFace": "#e6e0cf", "watchStrap": "#2c1c14",
     "roofTop": "#2f2f36", "signFrame": "#24242a", "metalDark": "#2b2d33", "metalPaint": "#6f7a80", "metalRust": "#6a4030",
     "concrete": "#7a7874", "brick": "#6e4034", "plasticCity": "#8d8f92", "wire": "#101014",

@@ -15,7 +15,7 @@ export interface Halt {
   block: string;
 }
 /** Не дольше стольких секунд до полной остановки. */
-const LIMIT = 13.6,
+const LIMIT = 12.6,
   FAR = 150;
 /** reach — через сколько секунд проедем x метров; speedAt — с какой скоростью. */
 export function park(
@@ -47,7 +47,7 @@ export function park(
       now = Math.max(0, -x),
       cars = side.parked.map(s => on.v(s)),
       // оставить место, чтобы потом выехать до перекрёстка
-      last = on.end - route.mouth(on) - 3,
+      last = on.end - route.mouth(on) - 1.5,
       make = (v: number, off: number, house: House | null): Halt | null => {
         const X = x + v,
           by = off - on.target;
@@ -67,21 +67,21 @@ export function park(
       if (Math.abs(Math.abs(q.side) - half - on.street.walk) > 1.2 || q.side * on.dir < 0) continue;
       for (const by of [0, -3, 3, -6, 6]) {
         const m = make(on.v(q.s) + by, kerb, h);
-        if (!m || !free(m) || time(m.x) > LIMIT) continue;
+        if (!m || !free(m) || time(m.x) > LIMIT + 0.8) continue;
         if (!special || m.x < special.x) special = m;
         break;
       }
     }
     if (!spot)
       for (let v = now; v < last; v += 1.5) {
+        // рядом с чужими машинами, не доезжая до бордюра
+        beside ??= make(v, Math.max(LANE[on.street.kind].outer, half - 3.2), null);
+        lane ??= make(v, on.target, null);
         const m = make(v, kerb, null);
         if (m && free(m)) {
           spot = m;
           break;
         }
-        // рядом с чужими машинами, не доезжая до бордюра
-        beside ??= make(v, Math.max(LANE[on.street.kind].outer, half - 3.2), null);
-        lane ??= make(v, on.target, null);
       }
   }
   if (special) return special;

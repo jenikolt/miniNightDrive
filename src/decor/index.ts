@@ -11,7 +11,7 @@ export function createDecor(ctx: Ctx): Part {
     chunks = new Chunks(),
     lamps = new LampBook(ctx, low ? 90 : 120, 10),
     signs = new SignLayer(ctx, lamps, chunks),
-    props = new PropLayer(ctx, lamps, chunks),
+    props = new PropLayer(ctx, lamps, chunks, signs),
     things = createThings(ctx),
     pools: Pool[] = [...signs.pools, ...props.pools];
   const layer: BlockLayer = {

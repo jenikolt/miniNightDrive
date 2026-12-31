@@ -98,7 +98,7 @@ export function harmony(r: Rnd, mode: Mode): Harmony {
   const pre = weigh(
     r,
     TURNS.filter(t => t.use.pre && (t.mode === 'both' || t.mode === mode)),
-    t => t.use.pre! * joins(t, ca) * joins(last, t),
+    t => (t === va || t === last ? 0 : t.use.pre! * joins(t, ca) * joins(last, t)),
   );
   const cb = r() < 0.72 ? ca : next(r, 'chorus', mode, ca, ['loop', 'call']),
     home = next(r, 'chorus', mode, ca, ['home']),

@@ -4,8 +4,8 @@ import type { Block, Ctx, Part } from '../core/types';
 import { Houses, type View } from './houses';
 import { Roads } from './roads';
 import { SeenList } from './seen';
-/** Время на стройку за кадр, мс. */
-const BUDGET = 2,
+/** Время на стройку за кадр, мс; rush — когда недостройка подошла к границе видимого. */
+const BUDGET = { ms: 2, rush: 5 },
   /** Через сколько метров пути пересчитывать видимое; на столько же набор берётся с запасом. */
   STEP = 6;
 interface Lot {
@@ -152,6 +152,7 @@ export function createWorld(ctx: Ctx): Part {
       cone.bz = Math.cos(car.yaw);
     }
     houses.showParts(cone);
+    roads.showSides(houses.ahead);
   }
   /** Взгляд вышел за запас: пересобрать до отрисовки этого же кадра. */
   function turned() {
@@ -243,7 +244,7 @@ export function createWorld(ctx: Ctx): Part {
       if (dirty || Math.hypot(x - px, z - pz) > STEP) survey();
       else if (stage >= 0) reveal();
       if (turned()) parts();
-      run(BUDGET);
+      run(world.nearestPending < quality.see + 45 ? BUDGET.rush : BUDGET.ms);
     },
   };
 }

@@ -271,7 +271,7 @@ function* stroke(b: Body, a: Arm): Act {
 /** Переложить хват: по очереди обе руки чуть выше или ниже. */
 function* regrip(b: Body, a: Arm): Act {
   const o = a === b.L ? b.R : b.L;
-  a.base = (a.base > 36 * DEG ? 16 + b.rnd() * 14 : 40 + b.rnd() * 14) * DEG;
+  a.base = (a.base > 38 * DEG ? 20 + b.rnd() * 12 : 43 + b.rnd() * 12) * DEG;
   b.st.move(a, a.base, 0.62, false);
   yield* land(a);
   sound(b, a, 'wheelRub', 0.2);
@@ -282,7 +282,7 @@ function* regrip(b: Body, a: Arm): Act {
     yield* land(o);
   }
 }
-/** Правая отдыхает на рычаге, левая держит руль снизу. */
+/** Правая отдыхает на рычаге, левая держит руль на «9 часах». */
 function* rest(b: Body, a: Arm): Act {
   const old = b.L.base,
     sec = 22 + b.rnd() * 22;
@@ -291,7 +291,7 @@ function* rest(b: Body, a: Arm): Act {
     a.go(b.a.knob, { T: 0.95, dep: LEAVE, arr: LAND, fly: POSES.reach });
     yield* land(a);
     // левая спускается по ободу, не отрываясь
-    b.L.base = -38 * DEG;
+    b.L.base = 4 * DEG;
     b.st.slideTo(b.L);
     for (let t = 0, n = 3; t < sec; t += yield) {
       if (t < n) continue;
@@ -312,7 +312,7 @@ function* elbow(b: Body, a: Arm): Act {
   const old = a.base,
     sec = 18 + b.rnd() * 22;
   try {
-    a.base = 14 * DEG;
+    a.base = 20 * DEG;
     b.st.slideTo(a);
     b.sill = 1;
     for (let t = 0; t < sec; ) {

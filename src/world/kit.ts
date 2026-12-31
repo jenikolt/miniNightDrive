@@ -177,7 +177,28 @@ export function tinted(g: THREE.BufferGeometry, m: THREE.Material, o: PoolOption
   p.mesh.instanceColor = p.mesh.geometry.getAttribute('instanceColor') as THREE.InstancedBufferAttribute;
   return p;
 }
-/** Модель целиком: по запасу на каждый материал. */
+/** Светится или прозрачно: на телефоне рисуется отдельно, остальное склеивается в одну сетку с цветом в вершинах. */
+const APART = /glow|glass|vendingFace|^sign$/;
+const solids = new WeakMap<THREE.Scene, THREE.Material>();
+function solid(ctx: Ctx) {
+  let m = solids.get(ctx.scene);
+  if (!m) {
+    const q = ctx.mats.get('metalPaint').clone() as THREE.MeshStandardMaterial;
+    q.vertexColors = true;
+    q.color?.set(0xffffff);
+    q.name = 'metalPaint';
+    solids.set(ctx.scene, (m = q));
+  }
+  return m;
+}
+function dye(g: THREE.BufferGeometry, m: THREE.Material, k: number) {
+  const c = (m as THREE.MeshStandardMaterial).color ?? new THREE.Color(1, 1, 1),
+    a = new Float32Array(g.getAttribute('position').count * 3);
+  for (let i = 0; i < a.length; i += 3) a.set([c.r * k, c.g * k, c.b * k], i);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+/** Модель целиком: по запасу на каждый материал; на телефоне — одна сетка и отдельно светящееся. */
 export class Kit {
   pools: Pool[] = [];
   ready: boolean;
@@ -188,6 +209,8 @@ export class Kit {
     o: PoolOptions,
     fallback?: { mat: MatName; geo: () => THREE.BufferGeometry },
     private tint: MatName[] = [],
+    /** Только эти материалы модели. */
+    only?: MatName[],
   ) {
     this.ready = ctx.assets.has(name);
     const bins = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -196,7 +219,7 @@ export class Kit {
       root.updateMatrixWorld(true);
       root.traverse(q => {
         const m = q as THREE.Mesh;
-        if (!m.isMesh) return;
+        if (!m.isMesh || (only && !only.includes((m.material as THREE.Material).name as MatName))) return;
         const g = new THREE.BufferGeometry();
         for (const [k, n] of [
           ['position', 3],
@@ -217,6 +240,18 @@ export class Kit {
         l ? l.push(g) : bins.set(mat, [g]);
       });
     } else if (fallback) bins.set(ctx.mats.get(fallback.mat), [fallback.geo()]);
+    if (ctx.quality.level < 2 && [...bins.keys()].filter(m => !APART.test(m.name)).length > 1) {
+      const lump: THREE.BufferGeometry[] = [];
+      for (const [m, l] of bins) {
+        if (APART.test(m.name)) continue;
+        // красится вся склейка: некрашеное заранее светлее
+        const k = this.tint.length && !this.tint.includes(m.name as MatName) ? 3 : 1;
+        for (const g of l) lump.push(dye(g, m, k));
+        bins.delete(m);
+      }
+      bins.set(solid(ctx), lump);
+      if (this.tint.length) this.tint = ['metalPaint'];
+    }
     for (const [mat, l] of bins) {
       const g = l.length > 1 ? mergeGeometries(l)! : l[0],
         c = this.tint.includes(mat.name as MatName),

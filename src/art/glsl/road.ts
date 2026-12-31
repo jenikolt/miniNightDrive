@@ -72,7 +72,7 @@ void main() {
     }
     float gut = smoothstep( 1.1, 0.0, hw - abs( x ) ) * step( vR.z, 2.5 );
     pud = smoothstep( 0.63, 0.72, big.r * 0.72 + mid.g * 0.28 + gut * 0.16 + dirt * 0.045 + ( wet - 0.95 ) * 0.4 ) * step( 0.25, wet );
-    calm = clamp( 0.10 + 0.88 * pud, 0.0, 1.0 );
+    calm = clamp( 0.08 + 0.74 * pud, 0.0, 1.0 );
     nn = bump * mix( 0.115, 0.004, pud ) * ( 1.0 - 0.5 * paint );
   } else {
     /* плитка тротуара и камень бордюра */
@@ -98,6 +98,7 @@ void main() {
   F *= mix( 0.05, 1.0, wet ) * mix( 0.5, 1.0, up ) * ( uKind.x > 0.5 ? 0.75 : 1.0 ) * ( 1.0 - 0.35 * paint );
   if ( up > 0.01 ) {
     vec3 r = wetMirror( vP, nn, V, calm * mix( 0.4, 1.0, wet ), d );
+    r = max( mix( vec3( dot( r, vec3( 0.3, 0.55, 0.15 ) ) ), r, 1.1 + 0.35 * smoothstep( 0.12, 0.6, max( r.r, max( r.g, r.b ) ) ) ), 0.0 ); /* мазки цветнее самих вывесок */
     c += r * F * WETK;
     /* зерно мокрого камня ловит огни искрами */
     c += r * smoothstep( 0.62, 0.95, as.z ) * 0.10 * wet * ( 1.0 - pud ) / ( 1.0 + fw * 60.0 );

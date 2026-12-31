@@ -64,7 +64,7 @@ export class WheelGrip {
           p.copy(e).sub(f.p).normalize().applyQuaternion(q.copy(f.q).invert());
           const flex = Math.atan2(p.y, p.z),
             dev = Math.atan2(p.x, p.z),
-            c = (flex + 0.15) ** 2 + 2.6 * dev ** 2 + 0.25 * ((a - 30) * DEG) ** 2 + 0.6 * ((b - 10) * DEG) ** 2;
+            c = (flex + 0.15) ** 2 + 2.6 * dev ** 2 + 0.5 * ((a - 30) * DEG) ** 2 + 0.6 * ((b - 10) * DEG) ** 2;
           if (c < best) {
             best = c;
             this.roll[i] = a * DEG;
@@ -83,7 +83,7 @@ export class WheelGrip {
     const f = frame(),
       H = new THREE.Matrix4(),
       one = vec(1, 1, 1),
-      start = pose20([2, 34, 10, 16], [1, 24, 30, 12], [0, 24, 30, 12], [-1, 24, 30, 12], [-2, 24, 30, 12]);
+      start = pose20([50, 14, 6, 10], [1, 24, 30, 12], [0, 24, 30, 12], [-1, 24, 30, 12], [-2, 24, 30, 12]);
     for (let i = 0; i < N; i++) {
       const h = { phi: (LO + i * STEP) * DEG, roll: this.roll[i], slant: this.slant[i], off: 0 },
         rim = rimSdf();

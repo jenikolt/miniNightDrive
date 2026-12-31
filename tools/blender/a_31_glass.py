@@ -9,17 +9,18 @@ def wind(u, v):
     return np.stack([x, q[..., 1] - .010 * u * u + .012 * np.sin(v * PI), q[..., 2] + bow - .010 * np.sin(v * PI)], -1)
 def side_x(y): return np.interp(y, [.30, .60, .97, 1.15, 1.345], [.735, .752, .765, .700, .600])     # наружный бок салона по высоте
 SILL, RAIL, ZB = .965, 1.338, .235                                                                   # подоконник, верх бокового стекла, стойка B
+TUCK = .038                                                                                          # к стойке A бок сходится внутрь: стойка уже
 def side_front(v):
     """Передний край бокового стекла: вдоль стойки A."""
     g = wind(1., v)
     y = SILL + (RAIL - SILL) * v
-    return np.array((side_x(y), y, g[2] + .080 - .012 * v))
+    return np.array((side_x(y) - TUCK * (1 - v), y, g[2] + .050 - .004 * v))
 def sidewin(s, u, v):
     """Стекло передней двери: s=±1 сторона, u 0 перед … 1 стойка B, v 0 низ … 1 верх."""
     u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
     y = SILL + (RAIL - SILL) * v
     zf = np.array([side_front(q)[2] for q in v.ravel()]).reshape(v.shape)
-    return np.stack([s * side_x(y), y, zf + (ZB - zf) * u], -1)
+    return np.stack([s * (side_x(y) - TUCK * (1 - v) * (1 - ss(0, .5, u))), y, zf + (ZB - zf) * u], -1)
 def patch(p, mat, f, nu, nv, toward, u=(0, 1), v=(0, 1)):
     """Лист f(u, v) с UV 0..1, лицом к точке toward."""
     U, V = np.meshgrid(np.linspace(*u, nu + 1), np.linspace(*v, nv + 1))
@@ -34,7 +35,7 @@ def patch(p, mat, f, nu, nv, toward, u=(0, 1), v=(0, 1)):
     f0 = F[len(F) // 2]
     if np.cross(A[f0[1]] - A[f0[0]], A[f0[2]] - A[f0[0]]) @ (np.array(toward, float) - A[f0[0]]) < 0: F, Q = [a[::-1] for a in F], [a[::-1] for a in Q]
     return p.add(A, F, mat, Q)
-EYE = (-.36, 1.14, .12)
+EYE = (-.36, 1.185, .10)
 @model('cabin')
 def glassFront(p): patch(p, 'carGlass', lambda u, v: wind(u, v), pick(14, 28), pick(6, 12), EYE, u=(-1, 1))
 @model('cabin')
@@ -58,6 +59,6 @@ def sheet_eye(path, names):
         d = np.array((math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch)))
         e = np.array(EYE) + (math.sin(yaw) * .05, 0, -(1 - math.cos(yaw)) * .05)
         L = [((-1.6, 2.2, -2.2), (1, .75, .5), 90, .8), ((1.8, 1.6, -1.6), (.8, .5, 1), 45, .8), ((0, 1.3, .7), (.9, .92, 1), 5, .7)]
-        shot(f'{path}-{yaw:g}.png', e, e + d, fov, (1280, 720), L, (.17, .16, .26))
+        shot(f'{path}-{yaw:g}.png', e, e + d, fov, tuple(map(int, arg('size', '1280,720').split(','))), L, (.17, .16, .26))
 SHEETS['eye'] = sheet_eye
 WIPER_AT = [wind(.12, -.035) + (0, -.004, -.012), wind(-.78, -.035) + (0, -.004, -.012)]

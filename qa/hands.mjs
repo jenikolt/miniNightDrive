@@ -109,12 +109,18 @@ async function drive(minutes, seed, asks) {
   const cp = M.createCar(ctx), h = M.createHands(ctx), c = M.controls(ctx), rnd = M.rng(seed * 31 + 5);
   if (a.break === 'off') Object.defineProperty(h.brain, 'update', { value: (up => function (dt, l, s) { return up.call(this, dt, { ...l, onWheel: { left: true, right: true }, moving: false }, s); })(h.brain.update) });
   if (a.break === 'idle') h.brain.pick = () => 'tap';
-  const roots = ctx.cabin.children.filter(o => /^hand(Left|Right)$/.test(o.name)),
+  const roots = h.models.map(m => m.root),
     arms = [h.R, h.L],
-    skins = roots.map(r => (r.updateMatrix(), { r, s: skinOf({ meshes: r.children.filter(o => o.isSkinnedMesh) }) })),
+    skins = roots.map(r => (r.updateMatrix(), { r, s: skinOf(h.models.find(m => m.root === r)) })),
     r = { frames: 0, moving: 0, both: 0, none: 0, rim: 0, rimAt: '', deep: 0, knob: 0, knobAt: '', gap: 1, gapAt: '', close: 0, v: 0, vAt: '', acc: 0, accAt: '', swaps: 0, asks: 0, answered: 0, wait: 0, turns: 0, slips: 0, trace: [] },
     K = new THREE.Vector3(), prev = arms.map(() => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), n: 0 })), v = new THREE.Vector3(), d = new THREE.Vector3(),
-    list = ['volume', 'tape', 'wipers', 'key', 'handbrake'], pending = new Set(), worst = { rim: [], acc: [], by: {} };
+    list = ['volume', 'tape', 'wipers', 'key', 'handbrake'], pending = new Set(), worst = { rim: [], acc: [], by: {}, ev: [] };
+  // подряд идущие плохие кадры — один случай
+  const note = (k, tag) => {
+    const l = worst.ev[worst.ev.length - 1], arm = x => `${x.anchor.id} θ${(x.theta * 57.3).toFixed(0)} ${Math.min(9, x.t / x.T).toFixed(2)}${x.lift ? '' : ''}`;
+    if (l && l.k === k && now - l.end < 0.15) { l.n++; l.end = now; } else worst.ev.push({ k, n: 1, end: now, at: `${tag} R ${arm(h.R)} L ${arm(h.L)} ω ${c.omega.toFixed(1)}` });
+  };
+  if (a.pose) { const D = 57.3, q = new M.WheelGrip(h.R.skel); for (const p of [-60, -30, 0, 20, 32, 50, 80, 110]) console.log(p, [...q.pose(p / D, 0, new Float32Array(20))].slice(0, 8).map(x => (x * D).toFixed(0)).join(' '), 'крен', q.roll.map(x => x * D)[Math.round((p + 110) / 10)]?.toFixed(0)); console.log(h.R.skel.joints.map(f => f.map(v => v.toArray().map(x => x.toFixed(3)).join(',')).join(' | ')).join('\n')); }
   let next = 5, spin = false;
   const N = minutes * 3600;
   for (let i = 0; i < N; i++) {
@@ -139,7 +145,7 @@ async function drive(minutes, seed, asks) {
       M.knobAt(c.now, K);
       const pts = [];
       skins.forEach(({ r: root, s }, hi) => {
-        let near = 1, kn = 1, who = '';
+        let near = 1, kn = 1, who = '', kw = '';
         const f = [];
         for (const m of s) {
           skin(m, root);
@@ -148,22 +154,23 @@ async function drive(minutes, seed, asks) {
             const x = o[q], y = o[q + 1], z = o[q + 2], g = rim(x, y, z);
             if (g < near) { near = g; who = m.own[q / 3]; }
             const k = Math.hypot(x - K.x, (y - K.y + 0.0075) / 1.2, z - K.z) - 0.0245;
-            if (k < kn) kn = k;
+            if (k < kn) { kn = k; kw = m.own[q / 3]; }
             if (q % 24 === 0 && m.own[q / 3] !== 'arm') f.push(x, y, z);
           }
         }
         pts.push(f);
         touch.push(near * 1000 < LIMIT.contact);
         if (-near > r.rim) { r.rim = -near; r.rimAt = tag + ' ' + root.name + ' ' + who; }
-        if (-near * 1000 > LIMIT.rim) { r.deep++;
+        if (-near * 1000 > LIMIT.rim) { r.deep++; note('rim', `${tag} ${who} ${(-near * 1000).toFixed(0)} мм`);
           const A = arms[hi], q = A.t / A.T, b = `${hi ? 'L' : 'R'} ${A.prevId ?? ''}→${A.anchor.id}${A.soft ? ' soft' : ''} ${q >= 1 ? 'стоит' : (Math.floor(q * 10) / 10).toFixed(1)}${A.loose > 0.3 ? ' скользит' : ''}`;
           const e = (worst.by[b] ??= { n: 0, mm: 0, who: {} }); e.n++; e.mm = Math.max(e.mm, -near * 1000); e.who[who] = (e.who[who] ?? 0) + 1; worst.rim.push([(-near * 1000).toFixed(1), tag, root.name, who]); }
-        if (-kn > r.knob) { r.knob = -kn; r.knobAt = tag; }
+        if (-kn > r.knob) { r.knob = -kn; r.knobAt = tag + ' ' + kw; }
+        if (-kn * 1000 > LIMIT.knob) note('knob', `${tag} ${kw} ${(-kn * 1000).toFixed(0)} мм запястье ${arms[hi].cur.p.toArray().map(x => x.toFixed(2))} шар ${K.toArray().map(x => x.toFixed(2))}`);
       });
       if (mv) {
         r.moving++;
         if (touch[0] && touch[1]) r.both++;
-        if (!touch[0] && !touch[1]) r.none++;
+        if (!touch[0] && !touch[1]) { r.none++; note('none', tag); }
       }
       // ладони: грубо, по редким точкам — только когда кисти рядом
       if (arms[0].cur.p.distanceTo(d.set(-0.72 - arms[1].cur.p.x, arms[1].cur.p.y, arms[1].cur.p.z)) < 0.2) {
@@ -172,7 +179,7 @@ async function drive(minutes, seed, asks) {
         for (let x = 0; x < A.length; x += 3) for (let y = 0; y < B.length; y += 3) { const q = (A[x] - B[y]) ** 2 + (A[x + 1] - B[y + 1]) ** 2 + (A[x + 2] - B[y + 2]) ** 2; if (q < m) m = q; }
         m = Math.sqrt(m);
         if (m < r.gap) { r.gap = m; r.gapAt = tag; }
-        if (m < 0.004) r.close++;
+        if (m < 0.004) { r.close++; note('close', tag); }
       }
     }
     arms.forEach((arm, k) => {
@@ -187,6 +194,7 @@ async function drive(minutes, seed, asks) {
       q.v.copy(v); q.p.copy(arm.cur.p); q.n++;
     });
     if (h.st.rub > 1 && car.view.steer * c.omega > 0) r.slips++;
+    if (a.k && i % 600 === 0) console.log(tag, 'R', [...h.R.touch.k].map(x => x.toFixed(2)).join(' '), 'L', [...h.L.touch.k].map(x => x.toFixed(2)).join(' '));
     if (a.trace && i % 6 === 0 && Math.abs(now - +a.trace) < 6) console.log(tag, 'R', (h.R.theta * 57).toFixed(0), h.R.onWheel, 'L', (h.L.theta * 57).toFixed(0), h.L.onWheel, 'ω', c.omega.toFixed(1), car.view.upcoming.map(u => `${u.kind}${u.dir}@${u.in.toFixed(1)}/${u.sec.toFixed(1)}${u.steer ? ' ' + u.steer.toFixed(1) : ''}`).join(' '));
     // обещания исполняются между кадрами, как в браузере
     if (i % 10 === 9) await null;
@@ -196,6 +204,7 @@ async function drive(minutes, seed, asks) {
   for (const x of h.brain.log) r.kinds[x.id] = (r.kinds[x.id] ?? 0) + 1;
   r.log = h.brain.log;
   r.cut = h.brain.cut;
+  r.left = [...pending].map(p => (now - p.t).toFixed(1));
   r.lost = [...pending].filter(p => now - p.t > 13).length;
   r.heard = heard;
   r.worst = worst;
@@ -221,9 +230,10 @@ for (const [title, asks] of [['Спокойная езда', false], ['Прос�
     ok('без повторов', soon === 0, `одно и то же раньше чем через ${M.REPEAT} с: ${soon}`);
   } else {
     r.answered ||= 0;
-    ok('обещания', r.lost === 0, `просьб ${r.asks}, выполнено ${r.answered}, без ответа ${r.lost}`);
+    ok('обещания', r.lost === 0, `просьб ${r.asks}, выполнено ${r.answered}, ещё в очереди ${r.asks - r.answered}, дольше всего ждали ${r.wait.toFixed(1)} с, без ответа ${r.lost}`);
   }
   if (a.worst) console.log(Object.entries(r.worst.by).sort((x, y) => y[1].n - x[1].n).slice(0, 45).map(([k, e]) => `${e.n}  ${k}  ${e.mm.toFixed(1)} мм  ${Object.entries(e.who).sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]).join(',')}`).join('\n'));
+  if (a.worst) console.log(r.worst.ev.slice(0, 40).map(e => `* ${e.k} ×${e.n} ${e.at}`).join('\n'));
   if (a.list) console.log(r.worst.rim.filter((_, i, l) => i % Math.ceil(l.length / 25) === 0), r.worst.acc.slice(0, 25));
   if (a.heard) console.log(r.heard);
 }

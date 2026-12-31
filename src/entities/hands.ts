@@ -19,6 +19,7 @@ export interface HandsPart extends Part, Hands {
   brain: Brain;
   body: Body;
   st: Steering;
+  models: HandModel[];
 }
 /** Просьба не ждёт дольше: обещание выполняется и без руки. */
 const PATIENCE = 12;
@@ -46,9 +47,15 @@ export function createHands(ctx: Ctx): HandsPart {
     },
     models = [new HandModel(ctx, 1, capsules, MID), new HandModel(ctx, -1, capsules, MID)],
     arms = [R, L];
+  R.other = L;
+  L.other = R;
   skelL.skin = skel.skin;
   skelL.palm = skel.palm;
-  for (const m of models) ctx.cabin.add(m.root);
+  models.forEach((m, i) => {
+    (c.rig ?? ctx.cabin).add(m.root);
+    m.apply(arms[i]);
+  });
+  c.join();
   c.hands = true;
   const asked: { done: () => void; t: number }[] = [],
     see: Look = {
@@ -121,7 +128,7 @@ export function createHands(ctx: Ctx): HandsPart {
       return acts[s]?.job.kind ?? (a.anchor.rim ? 'wheel' : a.anchor.id);
     },
     part: HandsPart = {
-      R, L, brain, body, st,
+      R, L, brain, body, st, models,
       update(dt) {
         if (dt <= 0) return;
         time += dt;
@@ -158,7 +165,7 @@ export function createHands(ctx: Ctx): HandsPart {
         for (let i = 0; i < 2; i++) {
           arms[i].update(dt, wob[i]);
           models[i].apply(arms[i]);
-          models[i].root.visible = ctx.env.outside <= 0.5;
+          models[i].show(ctx.env.outside <= 0.5);
         }
         rubbing -= dt;
         if (st.rub > 0.8 && rubbing < 0) {

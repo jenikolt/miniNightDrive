@@ -42,6 +42,8 @@ export const SIGN_COUNT: Readonly<Record<SignKind, number>> = {
 };
 /** Строка таблицы для SignSpec: text берётся по модулю списка своего вида. */
 export const signRow = (s: Pick<SignSpec, 'kind' | 'text'>): SignText => SIGNS[s.kind][s.text % SIGN_COUNT[s.kind]];
+/** Номер плоской надписи по словам, −1 — нет такой. */
+export const signNamed = (title: string) => SIGNS.fascia.findIndex(t => t.title === title);
 const fits = new Map<string, readonly number[]>();
 /** Номера надписей, подходящих первому этажу и району. Нет ни одной — пустой список: такой вывески у этого дома нет. */
 export function signFits(kind: SignKind, base: BaseKind, district: DistrictId): readonly number[] {

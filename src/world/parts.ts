@@ -1,0 +1,239 @@
+// Запасы домов: коробки с фасадом, витрины, простые детали, модели из city.glb. Матрица детали считается в осях дома.
+import * as THREE from 'three';
+import type { BaseKind, House, HouseStyle } from '../sim/schema';
+import type { Ctx } from '../core/types';
+import { Pool } from '../core/pool';
+import palette from '../art/palette.json';
+import { box, boxes, front, gable, Kit, lowTank, tinted } from './kit';
+export const STYLES: HouseStyle[] = ['brick', 'pencil', 'glass', 'concrete', 'flats', 'tile'];
+export const BASES: BaseKind[] = ['shop', 'konbini', 'bar', 'office', 'lobby', 'house', 'garage', 'hotel', 'blank'];
+/** Парапет — часть коробки: силуэт крыши не меняется, когда вдали гаснет навесное. */
+export const PAR = 0.55;
+const wallOf = new Map<string, THREE.Color[]>();
+export const wallTone = (style: HouseStyle, t: number, k: number, o: THREE.Color) => {
+  let w = wallOf.get(style);
+  if (!w) wallOf.set(style, (w = palette.wall[style].map(c => new THREE.Color(c))));
+  return o.lerpColors(w[0], w[1], t).multiplyScalar(k);
+};
+type KitName =
+  | 'stairs'
+  | 'stairsLo'
+  | 'balcony'
+  | 'balconyLo'
+  | 'aircon'
+  | 'cornice'
+  | 'awning'
+  | 'barDoor'
+  | 'shutter'
+  | 'canopy'
+  | 'tank'
+  | 'tankLo'
+  | 'antenna'
+  | 'billboard'
+  | 'billboardLo'
+  | 'bulb'
+  | 'konbini';
+export class Parts {
+  facade: Pool;
+  glass: Pool;
+  /** Задние дома, середина квартала, верх башен: в луже не видны. */
+  back: Pool;
+  shop: Pool;
+  trim: Pool;
+  fine: Pool;
+  pitched: Pool;
+  /** То, что рисует силуэт крыш: видно на всю даль. */
+  crown: Pool;
+  kits: Record<KitName, Kit>;
+  private m = new THREE.Matrix4();
+  c = new THREE.Color();
+  far: number;
+  phone: boolean;
+  constructor(
+    private ctx: Ctx,
+    blocks: number,
+  ) {
+    const { mats, scene, quality } = ctx,
+      phone = (this.phone = quality.level < 2),
+      shell = { aSize: 4, aLook: 4, aFloor: 4 },
+      mid = (this.far = phone ? 120 : 230),
+      close = phone ? 26 : 70;
+    this.facade = new Pool(box('xXYZz'), mats.get('facade'), { max: blocks * 85, attrs: shell });
+    this.glass = new Pool(box('xXYZz'), mats.get('facadeGlass'), { max: blocks * 16, attrs: shell });
+    this.back = new Pool(box('xXYZz'), mats.get('facade'), { max: blocks * 60, attrs: shell });
+    this.shop = new Pool(front(), mats.get('shopfront'), { max: blocks * 50, attrs: { aSize: 4, aLook: 4 } });
+    this.trim = tinted(box(), mats.get('concrete'), { max: blocks * 300, range: mid });
+    this.fine = tinted(box(), mats.get('concrete'), { max: blocks * 260, range: phone ? 40 : 130 });
+    this.crown = tinted(box('xXyYZz'), mats.get('concrete'), { max: blocks * 60 });
+    this.pitched = tinted(gable(), mats.get('roofTop'), { max: blocks * 24 });
+    for (const [n, p] of Object.entries({
+      facade: this.facade,
+      back: this.back,
+      glass: this.glass,
+      shop: this.shop,
+      trim: this.trim,
+      fine: this.fine,
+      pitched: this.pitched,
+      crown: this.crown,
+    })) {
+      p.mesh.name = 'world:' + n;
+      scene.add(p.mesh);
+    }
+    const near = { max: blocks * 60, range: close },
+      far = { max: blocks * 60, from: close + 1e-3, range: phone ? 130 : 260 },
+      steps = {
+        mat: 'metalDark' as const,
+        geo: () =>
+          boxes([
+            [0, 0, 0.5, 3, 0.06, 1],
+            [0, 0.95, 1, 3, 0.05, 0.05],
+            [0, 0.45, 1, 3, 0.04, 0.04],
+          ]),
+      },
+      ledge = {
+        mat: 'concrete' as const,
+        geo: () =>
+          boxes(
+            [
+              [0, -0.16, 0.55, 3, 0.16, 1.1],
+              [0, 0, 1.06, 3, 0.98, 0.07],
+            ],
+            'xXyYZ',
+          ),
+      };
+    this.kits = {
+      stairs: new Kit(ctx, 'fireStairs', near, steps),
+      stairsLo: new Kit(ctx, 'fireStairsLo', phone ? { ...far, range: 90 } : far, steps),
+      balcony: new Kit(ctx, phone ? 'balconyLo' : 'balcony', { ...near, max: blocks * 90 }, ledge),
+      // телефону вдали хватает плиты с ограждением
+      balconyLo: new Kit(ctx, phone ? 'ledge' : 'balconyLo', { ...far, max: blocks * 90 }, ledge),
+      aircon: new Kit(
+        ctx,
+        'aircon',
+        { max: blocks * 70, range: phone ? 32 : 90 },
+        { mat: 'plasticCity', geo: () => box().scale(0.8, 0.55, 0.32).translate(0, 0.08, 0.16) },
+        [],
+        phone ? ['plasticCity'] : undefined,
+      ),
+      cornice: new Kit(ctx, 'cornice', { max: blocks * 30, range: phone ? 40 : 140 }, undefined, ['metalPaint']),
+      awning: new Kit(ctx, 'awning', { max: blocks * 30, range: phone ? 45 : 140 }, undefined, ['cloth']),
+      barDoor: new Kit(ctx, 'barDoor', { max: blocks * 14, range: phone ? 30 : 110 }, undefined, ['metalPaint']),
+      shutter: new Kit(ctx, 'shutter', { max: blocks * 24, range: phone ? 30 : 110 }, undefined, ['metalPaint']),
+      canopy: new Kit(ctx, 'hotelCanopy', { max: blocks * 2, range: phone ? 80 : 180 }),
+      tank: new Kit(ctx, phone ? '' : 'tank', { max: blocks * 10, range: phone ? -1 : 90 }, { mat: 'metalRust', geo: lowTank }),
+      tankLo: new Kit(ctx, 'tankLo', { max: blocks * 10, from: phone ? 0 : 90 + 1e-3 }, { mat: 'metalRust', geo: lowTank }),
+      antenna: new Kit(ctx, 'antenna', { max: blocks * 14, range: phone ? 70 : 200 }),
+      billboard: new Kit(ctx, 'billboard', { max: blocks * 8, range: phone ? -1 : 150 }),
+      billboardLo: new Kit(
+        ctx,
+        'billboardLo',
+        { max: blocks * 8, from: phone ? 0 : 150 + 1e-3 },
+        {
+          mat: 'metalDark',
+          geo: () =>
+            boxes(
+              [
+                [0, 1.15, 0, 6.1, 3.1, 0.12],
+                [-2.2, 0, -0.5, 0.14, 3.4, 0.14],
+                [2.2, 0, -0.5, 0.14, 3.4, 0.14],
+              ],
+              'xXYZz',
+            ),
+        },
+      ),
+      bulb: new Kit(
+        ctx,
+        'alleyBulb',
+        { max: blocks * 12, range: phone ? 70 : 140 },
+        { mat: 'glowWarm', geo: () => boxes([[0, 0, 0, 0.16, 0.12, 0.3]]) },
+      ),
+      konbini: new Kit(ctx, 'konbiniFront', { max: blocks * 3, range: phone ? 110 : 260 }),
+    };
+    this.hush();
+  }
+  /** В луже не видно: не тратим на них отражение. */
+  hush() {
+    const { aircon, antenna, tank, tankLo, cornice, bulb } = this.kits;
+    for (const p of [
+      this.fine,
+      this.crown,
+      ...(this.phone ? [this.back, this.pitched] : []),
+      ...[aircon, antenna, tank, tankLo, cornice, bulb].flatMap(k => k.pools),
+    ])
+      p.mesh.userData.noMirror = true;
+  }
+  get parts(): Record<string, { misses: number; used: number }> {
+    const o: Record<string, { misses: number; used: number }> = {
+      facade: this.facade,
+      back: this.back,
+      glass: this.glass,
+      shop: this.shop,
+      trim: this.trim,
+      fine: this.fine,
+      pitched: this.pitched,
+      crown: this.crown,
+    };
+    for (const [n, k] of Object.entries(this.kits)) if (k.pools[0]) o[n] = k.pools[0];
+    return o;
+  }
+  get all() {
+    return [this.facade, this.back, this.glass, this.shop, this.trim, this.fine, this.pitched, this.crown, ...Object.values(this.kits)];
+  }
+  /** Матрица детали дома: сдвиг в осях дома (x вправо вдоль фасада, z к улице), размер. */
+  at(h: House, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) {
+    const c = Math.cos(h.yaw),
+      s = Math.sin(h.yaw),
+      e = this.m.elements;
+    e[0] = c * sx;
+    e[2] = -s * sx;
+    e[5] = sy;
+    e[8] = s * sz;
+    e[10] = c * sz;
+    e[1] = e[3] = e[4] = e[6] = e[7] = e[9] = e[11] = 0;
+    e[12] = h.x - this.ctx.origin.x + c * x + s * z;
+    e[13] = y;
+    e[14] = h.z - this.ctx.origin.z - s * x + c * z;
+    e[15] = 1;
+    return this.m;
+  }
+  bar(p: Pool, own: string, h: House, x: number, y: number, z: number, w: number, hh: number, d: number, k = 1.15) {
+    const c = wallTone(h.style, h.tint, k, this.c);
+    p.add(own, this.at(h, x, y, z, w, hh, d), c.r, c.g, c.b);
+  }
+  /** Коробка дома или его части от высоты y. */
+  shell(
+    own: string,
+    h: House,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    hh: number,
+    d: number,
+    h0: number,
+    floors: number,
+    below: number,
+    lit: number,
+    dis: number,
+    style = h.style,
+    /** Не первый ряд: телефон не отражает. */
+    back = false,
+  ) {
+    (this.phone && back ? this.back : style === 'glass' ? this.glass : this.facade).add(
+      own,
+      this.at(h, x, y, z, w, hh, d),
+      w,
+      hh,
+      d,
+      h.seed % 997,
+      STYLES.indexOf(style),
+      h.tint,
+      lit,
+      dis,
+      h0,
+      h.hf,
+      floors,
+      below,
+    );
+  }
+}

@@ -3,18 +3,16 @@
 // Координаты — пространство своей руки: у правой это салон, у левой — его отражение.
 import * as THREE from 'three';
 import { CABIN } from '../core/layout';
-import { MID, type Anchor } from './arm';
+import { MID, STALK_PHI, type Anchor } from './arm';
 import { KEY_Q, KEY_TURN, MIRROR, OUT, at3, brakeAt, knobAt, tapeAt, type State } from './controls';
 import { DEG, frame, vec, type Frame, type Q, type V } from './maths';
-import { ballSdf, boneGap, capsuleSdf, close, palmGap, type Sdf } from './grips';
+import { SIZE, ballSdf, boneGap, capsuleSdf, close, palmGap, type Sdf } from './grips';
 import { POSES, Skeleton, pose20, type Pose } from './skeleton';
 import { WheelGrip, solveElbow } from './wheel-grip';
 const X = vec(1, 0, 0),
   Y = vec(0, 1, 0),
   ONE = vec(1, 1, 1),
   SHOULDER = at3(CABIN.shoulder.right);
-/** Размеры предметов под пальцами, м. */
-export const SIZE = { knob: 0.0245, stalk: 0.0068, brake: 0.0174, key: 0.008, dial: 0.018, tape: 0.012, mirror: 0.03 };
 const quat = () => new THREE.Quaternion();
 /** Излом запястья при таком положении кисти. */
 function strain(p: V, q: Q, pole: V) {
@@ -94,7 +92,8 @@ export class Anchors {
     this.tape = this.pinch('tape', SIZE.tape, into, vec(0, -1, 0), 0, (s, o) => {
       tapeAt(s.cassette, o.p).addScaledVector(OUT, 0.036);
       return 0;
-    });
+      // локоть приподнят: предплечье проходит над рычагом
+    }, vec(0.95, -0.05, 0.1));
     const m = at3(CABIN.mirror.at),
       edge = vec(-0.05, -0.03, -0.013),
       me = new THREE.Euler();
@@ -164,7 +163,7 @@ export class Anchors {
   private onStalk(grip: WheelGrip): Anchor {
     const root = at3(CABIN.wipers.root),
       tip = at3(CABIN.wipers.tip),
-      phi = 5.5 * DEG,
+      phi = STALK_PHI,
       pose = pose20([0, 0, 0, 0], [7, 9, 8, 4], [-5, 11, 9, 4], [-7, 24, 28, 12], [-10, 34, 32, 14]),
       f = frame();
     grip.pose(phi, 0, tmpPose);
@@ -187,10 +186,10 @@ export class Anchors {
       id: 'stalk',
       pose,
       pole: vec(0.75, -0.75, 0.1),
-      at: (o, s) => {
+      at: (o, s, slip = 0) => {
         // кисть качается вокруг обода вслед за рычажком: конец ходит на ±13 мм
         const k = s.signal || s.wipers * -0.8;
-        grip.frame(phi, o);
+        grip.frame(phi + slip, o);
         const y = V1.set(0, 1, 0).applyQuaternion(o.q);
         PIV.set(0.003, -0.034, -0.079).applyQuaternion(o.q).add(o.p);
         Q1.setFromAxisAngle(y, k * 0.17);
@@ -244,7 +243,7 @@ export class Anchors {
     };
   }
   /** Щепоть: указательный и большой с двух сторон. into — куда смотрят пальцы, across — от указательного к большому, turn — свобода вокруг into, °. */
-  private pinch(id: string, width: number, into: V, across: V, turn: number, where: (s: State, o: Frame) => number): Anchor {
+  private pinch(id: string, width: number, into: V, across: V, turn: number, where: (s: State, o: Frame) => number, pole = vec(0.7, -0.6, 0.2)): Anchor {
     const { s } = this,
       pose = pose20([0, 34, 10, 12], [0, 44, 40, 18], [0, 48, 48, 24], [0, 54, 56, 30], [0, 58, 60, 32]);
     // подушечки: большой палец встаёт напротив указательного
@@ -281,7 +280,6 @@ export class Anchors {
       qa = quat().setFromRotationMatrix(from).invert(),
       qb = quat(),
       e = new THREE.Euler(),
-      pole = vec(0.7, -0.6, 0.2),
       c = frame();
     const zero = { key: 0.5, volume: -2.2, cassette: 0, mirrorX: 0, mirrorY: 0 } as State;
     where(zero, c);

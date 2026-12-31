@@ -1,4 +1,5 @@
 // Всё, за что берётся рука: положение руля, рычагов, ручек. Руки двигают, машина рисует, хват считает точку по тем же числам.
+import type * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import { CABIN } from '../core/layout';
 import { vec, type V } from './maths';
@@ -41,6 +42,9 @@ export class Controls {
   pushing = false;
   /** Перенести числа на узлы моделей. Ставит машина, зовут руки после своей работы. */
   apply: () => void = () => {};
+  /** Группа салона в осях машины; join() склеивает её в один вызов на материал. Зовётся раз, когда всё на местах. */
+  rig: THREE.Group | null = null;
+  join: () => void = () => {};
   begin(dt: number, steer: number) {
     Object.assign(this.prev, this.now);
     this.now.steer = steer;
@@ -95,7 +99,7 @@ export const MIRROR = { x: 0.1, y: -0.27 },
   dial = (v: number) => -4.4 * Math.max(0, Math.min(1, v));
 /** Путь кассеты: 0 в щели, 1 вынута, 2 — в кармане консоли, где лежат другие. */
 const SLOT = at3(CABIN.stereo.at).add(vec(0.006, -0.009, -0.05)),
-  POCKET = vec(0.11, 0.6, -0.43);
+  POCKET = vec(0.19, 0.7, -0.45);
 export const OUT = vec(0, 0, 1).applyAxisAngle(vec(0, 1, 0), CABIN.stereo.yaw);
 export function tapeAt(s: number, out: V) {
   const a = Math.min(1, s),
@@ -104,7 +108,7 @@ export function tapeAt(s: number, out: V) {
   if (b > 0) {
     out.x += (POCKET.x - out.x) * b;
     out.z += (POCKET.z - out.z) * b + Math.sin(b * Math.PI) * 0.04;
-    out.y += (POCKET.y - out.y) * b;
+    out.y += (POCKET.y - out.y) * b + Math.sin(b * Math.PI) * 0.03;
   }
   return out;
 }

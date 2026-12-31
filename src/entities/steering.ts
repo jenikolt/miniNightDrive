@@ -8,7 +8,7 @@ import { POSES } from './skeleton';
 /** Докуда рука ведёт обод вверх и вниз и где берётся заново. */
 export const LIMIT = { up: 130 * DEG, low: -66 * DEG, catchLow: -4 * DEG, catchTop: 104 * DEG };
 /** Наименьший угол между ладонями на ободе. */
-const APART = 36 * DEG;
+const APART = 48 * DEG;
 const OVER = vec(0.02, 0.05, 0.085),
   OVER2 = vec(0.0, 0.045, 0.07),
   BACK = vec(0.05, 0.0, 0.07),
@@ -52,7 +52,7 @@ export class Steering {
     a.phi = land - run - this.c.now.steer * a.side;
     a.loose = 0;
     this.slide[this.key(a)] = false;
-    a.go(a.rim, { T, fly: POSES.reach, dep: over ? OVER : BACK, arr: over ? OVER2 : BACK2, shut: 0.7 });
+    a.go(a.rim, { T, fly: POSES.reach, dep: over ? OVER : BACK, arr: over ? OVER2 : BACK2, shut: 0.7, wrist: over ? 0.95 : 0.6 });
     this.swaps++;
   }
   /** Перевести руку по ободу к её обычному месту, не отрывая: пальцы ослабли. */

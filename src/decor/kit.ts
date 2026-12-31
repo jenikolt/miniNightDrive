@@ -66,6 +66,8 @@ export interface PropOptions extends PoolOptions {
   only?: string[];
   /** Материал, который красит цвет экземпляра. */
   tint?: MatName;
+  /** Другой цвет материала внутри склейки: имя → цвет. */
+  recolor?: Partial<Record<MatName, string>>;
   /** Краска экземпляра — отдельной сеткой: хром и стёкла рядом не красятся. Иначе красится вся склейка. */
   split?: boolean;
 }
@@ -99,7 +101,8 @@ export class PropPool {
       coat: THREE.BufferGeometry[] = [],
       out: { mat: THREE.Material; geo: THREE.BufferGeometry; tint: boolean }[] = [];
     for (const { mat, geo } of list) {
-      const c = (mat as THREE.MeshStandardMaterial).color ?? white;
+      const own = o.recolor?.[mat.name as MatName],
+        c = own ? new THREE.Color(own) : ((mat as THREE.MeshStandardMaterial).color ?? white);
       if (APART.test(mat.name)) out.push({ mat, geo, tint: false });
       else if (mat === paint) (o.split ? coat : lump).push(dye(geo, white));
       // вся склейка красится: некрашеное заранее светлее на среднюю краску

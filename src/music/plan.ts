@@ -31,6 +31,9 @@ const FORMS: [SectionId, number][][] = [
   [['intro', 8], ['verse', 16], ['pre', 4], ['chorus', 16], ['intro', 4], ['verse', 8], ['pre', 4], ['chorus', 16], ['solo', 8], ['break', 4], ['chorus', 16], ['outro', 8]],
   [['intro', 4], ['verse', 16], ['pre', 8], ['chorus', 8], ['verse', 8], ['pre', 8], ['chorus', 16], ['solo', 8], ['break', 4], ['chorus', 16], ['outro', 8]],
   [['intro', 4], ['chorus', 8], ['intro', 4], ['verse', 16], ['pre', 4], ['chorus', 16], ['verse', 8], ['pre', 4], ['chorus', 16], ['break', 8], ['chorus', 16], ['outro', 8]],
+  [['intro', 4], ['verse', 16], ['pre', 4], ['chorus', 8], ['intro', 4], ['verse', 8], ['pre', 4], ['chorus', 8], ['solo', 8], ['break', 4], ['chorus', 16], ['outro', 8]],
+  [['intro', 8], ['verse', 8], ['pre', 4], ['chorus', 8], ['intro', 4], ['verse', 8], ['pre', 4], ['chorus', 16], ['break', 4], ['chorus', 16], ['outro', 6]],
+  [['intro', 4], ['verse', 8], ['pre', 4], ['chorus', 16], ['intro', 4], ['verse', 8], ['pre', 4], ['chorus', 16], ['solo', 8], ['break', 4], ['chorus', 16], ['outro', 6]],
   [['intro', 8], ['verse', 8], ['pre', 8], ['chorus', 16], ['intro', 4], ['verse', 8], ['pre', 8], ['chorus', 16], ['break', 4], ['chorus', 16], ['outro', 8]],
   [['intro', 8], ['verse', 16], ['pre', 4], ['chorus', 16], ['verse', 8], ['pre', 4], ['chorus', 8], ['solo', 16], ['break', 4], ['chorus', 16], ['outro', 8]],
 ];
@@ -38,12 +41,13 @@ export const barsOf = (f: [SectionId, number][]) => f.reduce((s, x) => s + x[1],
 /** Что запомнить о песне, чтобы следующая отличалась. */
 export interface Past {
   key: number;
+  title: string;
   bpm: number;
   groove: string;
   lead: LeadInst;
   mode: Mode;
 }
-export const pastOf = (p: Plan): Past => ({ key: p.key, bpm: p.bpm, groove: p.groove.id, lead: p.lead, mode: p.mode });
+export const pastOf = (p: Plan, name: string): Past => ({ title: name, key: p.key, bpm: p.bpm, groove: p.groove.id, lead: p.lead, mode: p.mode });
 export function plan(r: Rnd, tape: TapeId, past: readonly Past[]): Plan {
   const prev = past[past.length - 1],
     recent = past.slice(-3).map(p => p.groove),
@@ -61,12 +65,13 @@ export function plan(r: Rnd, tape: TapeId, past: readonly Past[]): Plan {
   const key = weigh(r, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], k => {
     if (!prev) return 1;
     const d = Math.abs(((k - prev.key + 18) % 12) - 6);
-    return [0, 0, 1, 2, 2, 1.6, 0.5][d];
+    return [0, 0, 1, 2, 2, 1.6, 0.5][d] * (past.slice(-4).some(p => p.key === k) ? 0.25 : 1);
   });
   const mode: Mode = chance(r, prev?.mode === 'minor' ? 0.2 : 0.45) ? 'minor' : 'major',
     form = weigh(r, FORMS, f => {
       const s = (barsOf(f) * 240) / bpm;
-      return s > 185 && s < 290 ? 1 : 0;
+      // три с четвертью — четыре с половиной минуты, чаще около четырёх; прошлая длина не повторяется
+      return s > 190 && s < 278 ? 1 / (1 + ((s - 235) / 30) ** 2) + 0.15 : 0;
     }),
     lead = weigh(r, ['synth', 'gtrLead', 'vibes', 'epLead'] as const, l => (prev?.lead === l ? 0 : tape === 'evening' ? { synth: 4, gtrLead: 3, vibes: 2, epLead: 2 }[l] : { synth: 2, gtrLead: 2, vibes: 3, epLead: 4 }[l])),
     solo = weigh(r, ['synth', 'gtrLead', 'vibes', 'epLead'] as const, l => (l === lead ? 0 : { synth: 3, gtrLead: 4, vibes: 2, epLead: 3 }[l]));
@@ -89,12 +94,20 @@ export function plan(r: Rnd, tape: TapeId, past: readonly Past[]): Plan {
   };
 }
 const A = ['Paper', 'Velvet', 'Neon', 'Silver', 'Amber', 'Quiet', 'Last', 'Second', 'Borrowed', 'Slow', 'Midnight', 'Coastal', 'Blue', 'Eleventh', 'Distant', 'Glass', 'Seaside', 'Rainy', 'Empty', 'Lemon', 'Violet', 'Faded', 'Tender', 'Weekday'],
-  B = ['Avenue', 'Umbrella', 'Signal', 'Harbour', 'Elevator', 'Postcard', 'Taxi', 'Balcony', 'Crosswalk', 'Cigarette', 'Telephone', 'Ferry', 'Terminal', 'Window', 'Boulevard', 'Perfume', 'Skyline', 'Overpass', 'Motel', 'Reflections', 'Radio', 'Staircase', 'Cassette', 'Raincoat'],
-  P = ['After the {b}', 'Until the {b} Closes', 'Call Me from the {b}', '{n} A.M. {b}', 'Goodnight, {b}', 'Behind the {b}', 'Lights on the {b}'];
-export function title(r: Rnd): string {
-  const b = pick(r, B);
-  if (r() < 0.62) return `${pick(r, A)} ${b}`;
+  B = ['Avenue', 'Umbrella', 'Signal', 'Harbour', 'Elevator', 'Postcard', 'Taxi', 'Balcony', 'Crosswalk', 'Telephone', 'Ferry', 'Terminal', 'Window', 'Boulevard', 'Perfume', 'Skyline', 'Overpass', 'Motel', 'Reflections', 'Radio', 'Staircase', 'Cassette', 'Raincoat'],
+  // места, о которых говорят «у», «за», «до закрытия»
+  C = ['Avenue', 'Harbour', 'Balcony', 'Crosswalk', 'Terminal', 'Boulevard', 'Overpass', 'Motel', 'Arcade', 'Station', 'Rooftop', 'Pier', 'Laundromat', 'Record Shop'],
+  P = ['Until the {b} Closes', 'Call Me from the {b}', '{n} A.M. at the {b}', 'Goodnight, {b}', 'Behind the {b}', 'Lights on the {b}', 'Meet Me by the {b}'];
+/** Имя, где ни одного слова из последних песен. */
+export function title(r: Rnd, past: readonly Past[]): string {
+  const used = past.flatMap(p => p.title.split(' ')).filter(w => /^[A-Z][a-z]{3,}/.test(w) && w !== 'Until');
+  let t = name(r);
+  for (let i = 0; i < 12 && used.some(w => t.includes(w)); i++) t = name(r);
+  return t;
+}
+function name(r: Rnd): string {
+  if (r() < 0.62) return `${pick(r, A)} ${pick(r, B)}`;
   return pick(r, P)
-    .replace('{b}', b)
+    .replace('{b}', pick(r, C))
     .replace('{n}', String(1 + ((r() * 4) | 0)));
 }

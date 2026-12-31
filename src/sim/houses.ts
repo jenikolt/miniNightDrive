@@ -247,6 +247,18 @@ export function* buildHouses(b: Block, r: Rand, recent: Recent): Generator<void,
         else d -= 0.7;
       }
       if (!done) {
+        // тесный клин у поворота улицы: дом поменьше
+        for (d = 8; d >= 3 && !done; d -= 1)
+          for (let i = 0; i < 16 && !done; i++) {
+            const p = place(b, k, s + sgn * (0.15 + i * 0.15), sgn, Math.min(left, 5) - i * 0.12, d);
+            if (!all.some(o => Math.abs(o.x - p.x) + Math.abs(o.z - p.z) < 60 && overlap(o, p) > -0.03)) done = p;
+          }
+        if (look.scene) {
+          look.scene = null;
+          look.base = 'shop';
+        }
+      }
+      if (!done) {
         s += sgn;
         continue;
       }

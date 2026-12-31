@@ -28,7 +28,7 @@ float pane( vec3 p, vec3 n, vec3 c, float a, float w ) { vec3 l = c - p; float r
 vec3 windows( vec3 p, vec3 n ) {
   float v = pane( p, n, vec3( 0.0, 1.17, -0.68 ), 0.30, 0.25 ) + pane( p, n, vec3( -0.76, 1.15, -0.05 ), 0.10, 0.22 ) + pane( p, n, vec3( 0.76, 1.15, -0.05 ), 0.10, 0.22 );
   /* ниже панели и подоконников темно */
-  return aAVG * v * mix( 0.22, 1.0, smoothstep( 0.45, 1.05, p.y ) );
+  return aAVG * v * mix( 0.22, 1.0, smoothstep( 0.45, 1.05, p.y ) ) * mix( 1.0, 0.38, smoothstep( 1.22, 1.36, p.y ) );
 }
 /* Приборы и шкала магнитолы светят к водителю */
 vec3 panelLight( vec3 p, vec3 n, vec3 c, vec3 col, float r, float w ) { vec3 l = c - p; float r2 = dot( l, l ), i = inversesqrt( r2 + 1e-5 ); l *= i; return col * max( ( dot( n, l ) + w ) / ( 1.0 + w ), 0.0 ) * smoothstep( -0.15, 0.7, -l.z ) * r / ( r + r2 ); }
@@ -72,7 +72,7 @@ void main() {
   vec3 dif = windows( vP, N ), spec = vec3( 0.0 ), thru = vec3( 0.0 ); float al = max( rough * rough, 0.02 ), skin = kind == 4.0 || kind == 9.0 ? 1.0 : 0.0;
   bool out0 = dot( GN, vP - GT ) > 0.0 || vP.y < 0.98 && vP.z < -1.0;
   if ( out0 ) dif += aAVG * 0.35 * ( N.y * 0.5 + 0.5 );
-  vec3 wr = kind == 4.0 ? vec3( 0.42, 0.20, 0.12 ) : kind == 5.0 || kind == 2.0 ? vec3( 0.22 ) : vec3( 0.04 );
+  vec3 wr = kind == 4.0 ? vec3( 0.34, 0.20, 0.15 ) : kind == 5.0 || kind == 2.0 ? vec3( 0.22 ) : vec3( 0.04 );
   for ( int i = 0; i < ${CABIN_LAMPS}; i ++ ) {
     vec3 e = uLC[ i ].rgb; if ( uLC[ i ].w < 0.003 ) continue;
     vec3 l = normalize( uLP[ i ].xyz - vP ); float nl = dot( N, l ); float v = passOut( vP + N * 0.004, l, uLP[ i ].w ); if ( v < 0.002 ) continue; e *= v;
@@ -85,7 +85,7 @@ void main() {
   vec3 pd = panelLight( vP, N, DIALC, aDIAL, 0.030, wr.x ), ps = panelLight( vP, N, SCALEC, aSCALE, 0.010, wr.x );
   if ( ! out0 ) { dif += pd + ps; vec3 ld = normalize( DIALC - vP ), h = normalize( ld + V ); spec += pd * ggx( max( dot( N, h ), 0.0 ), al + 0.08 ) * 0.03; }
   c = df * dif * cav * 0.9;
-  if ( kind == 4.0 ) c += df * vec3( 1.0, 0.22, 0.10 ) * thru * 0.35 * pow( 1.0 - NV, 1.5 );
+  if ( kind == 4.0 ) c += df * vec3( 1.0, 0.22, 0.10 ) * thru * 0.14 * pow( 1.0 - NV, 1.5 );
   if ( kind == 5.0 || kind == 2.0 || kind == 3.0 ) c += df * dif * pow( 1.0 - NV, 3.0 ) * 0.9;
   vec3 F = F0 + ( 1.0 - F0 ) * pow( 1.0 - NV, 5.0 ) * ( 1.0 - rough * 0.8 );
   float open0 = passOut( vP + N * 0.004, R, 0.05 + al * 0.5 );

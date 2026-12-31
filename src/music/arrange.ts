@@ -135,16 +135,17 @@ export class Band {
       f(s, len, c, k);
     }
   }
-  keys(part: Part, next: Chord, vel: number, o: { from?: number; to?: number; low?: boolean; still?: boolean } = {}) {
+  keys(part: Part, next: Chord, vel: number, o: { from?: number; to?: number; low?: boolean; still?: boolean; most?: number } = {}) {
     const base = part.bar * 16,
       pat = o.still ? 'C---------------C---------------' : this.p.groove.keys;
-    this.hits(part, next, pat, o.from ?? 0, o.to ?? part.bars, (s, len, c, k) => {
-      const v = (this.vKeys = voice(colours(c, 4), this.vKeys, 52, 72));
+    this.hits(part, next, pat, o.from ?? 0, o.to ?? part.bars, (s, long, c, k) => {
+      const len = Math.min(long, o.most ?? 16),
+        v = (this.vKeys = voice(colours(c, 4), this.vKeys, 51, this.p.lead === 'epLead' ? 68 : 71));
       v.forEach((n, i) => this.add('ep', base + s, k === 'c' ? 0.7 : len * 0.97, n, vel * (k === 'c' ? 0.92 : 1) * (i === v.length - 1 ? 1.12 : 0.92) * (s % 8 === 0 ? 1.04 : 0.95), { late: i * (o.still ? 0.011 : 0.003) }));
       if (o.low && k !== 'c') this.add('ep', base + s, len, 40 + mod(c.root - 4), vel * 0.85);
     });
   }
-  guitar(part: Part, next: Chord, mode: 'arp' | 'chank', vel: number, from = 0, to = part.bars) {
+  guitar(part: Part, next: Chord, mode: 'arp' | 'chank', vel: number, from = 0, to = part.bars, hi = 77) {
     const base = part.bar * 16;
     if (mode === 'chank')
       this.hits(part, next, this.p.groove.chank, from, to, (s, len, c, k) => {
@@ -159,7 +160,7 @@ export class Band {
     else
       this.hits(part, next, this.p.groove.arp, from, to, (s, _len, c, k) => {
         if (k === 'x' || k === 'C') return;
-        const v = (this.vArp = voice(colours(c, 4), this.vArp, 57, 77, true)),
+        const v = (this.vArp = voice(colours(c, 4), this.vArp, hi - 21, hi, true)),
           n = v[Math.min(v.length - 1, +k - 1)];
         this.add('gtrLong', base + s, 2.6, n, vel * (s % 4 ? 0.8 : 0.95));
       });
@@ -215,7 +216,7 @@ export class Band {
         key = m.key + (o.up ?? 0),
         len = m.len === 1 ? 0.9 : m.len - 0.12,
         tied = prev && prev.at + prev.len >= m.at && Math.abs(prev.key - m.key) < 5 && prev.key !== m.key;
-      this.add(inst, base + m.at, len, key, v, { track: o.track ?? 'lead', slide: tied && inst === 'synth' ? prev.key + (o.up ?? 0) : undefined });
+      this.add(inst, base + m.at, len, key, v, { track: o.track ?? 'lead', slide: this.touch(inst, m, tied ? prev.key + (o.up ?? 0) : null, key) });
       if (o.double) this.add(o.double, base + m.at, Math.min(len, 6), key + 12 > 91 ? key : key + 12, v * 0.5, { track: 'bell' });
       if (o.second) {
         let q = step(c, key, -2);
@@ -223,6 +224,11 @@ export class Band {
         this.add(inst, base + m.at, len, q, v * o.second, { track: 'bell' });
       }
     });
+  }
+  /** Как взята нота: синтезатор скользит от соседней, гитарист изредка подтягивает долгую снизу. */
+  private touch(inst: Inst, m: Mel, tied: number | null, key: number): number | undefined {
+    if (inst === 'synth') return tied ?? undefined;
+    return inst === 'gtrLead' && m.len >= 4 && chance(this.r, 0.3) ? key - (chance(this.r, 0.6) ? 2 : 1) : undefined;
   }
   /** Ударные. Возвращать нечего: сбивка в конце части ставится здесь же. */
   drums(part: Part, m: Mix, o: { crash: boolean; fill: string | null; from?: number; to?: number; stop?: boolean }) {

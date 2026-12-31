@@ -5,11 +5,12 @@ import { CABIN } from '../core/layout';
 import type { Controls, State } from './controls';
 import { Fade, Spring, frame, humpIn, humpOut, minjerk, qdiff, qexp, sstep, vec, type Frame, type V } from './maths';
 import { POSES, Skeleton, type Pose } from './skeleton';
+import { Touch, balls, shape } from './touch';
 import { ARM, WheelGrip, rimPole, solveElbow } from './wheel-grip';
 export interface Anchor {
   id: string;
   /** Рамка запястья при данном положении предметов, в пространстве этой руки. */
-  at(out: Frame, s: State): void;
+  at(out: Frame, s: State, slip?: number): void;
   pose: Pose;
   /** Куда смотрит локоть; нет — вниз и в сторону. */
   pole?: V;
@@ -28,11 +29,20 @@ export interface GoOptions {
   shut?: number;
   /** Рука не покидала обод: меняется только ход. */
   soft?: boolean;
+  /** Насколько кисть отгибается назад в полёте, чтобы пальцы прошли над ободом, рад. */
+  wrist?: number;
 }
+/** Где ладонь лежит на ободе, пока пальцы на рычажке. */
+export const STALK_PHI = (5.5 * Math.PI) / 180;
 export const MID = CABIN.wheel.at[0] * 2;
 const SHOULDER = vec(...(CABIN.shoulder.right as unknown as [number, number, number])),
   DOWN = vec(0.75, -0.75, 0.1),
-  ZERO = vec();
+  ZERO = vec(),
+  SIDE = vec(1, 0, 0),
+  /** Отход ладони от обода: с перелётом и до рычажка, м. */
+  OFF = 0.055,
+  /** Что рука обхватывает: уходит сначала вдоль нормали ладони. */
+  HELD = new Set(['stalk', 'knob', 'brake', 'knee']);
 export class Arm {
   /** Итог кадра: запястье, локоть, плечо, предплечье. */
   cur = frame();
@@ -40,15 +50,15 @@ export class Arm {
   shoulder = vec().copy(SHOULDER);
   fore = new THREE.Quaternion();
   /** Место на ободе: угол на колесе (своё пространство) и свобода обода в пальцах. */
-  phi = 0.5;
+  phi = 0.56;
   loose = 0;
   /** Покачивание хвата и отрыв ладони от обода. */
   tilt = 0;
   lift = 0;
   /** Обычное место на ободе. */
-  base = 0.5;
+  base = 0.56;
   /** Угол, на котором рука встретит обод в конце пути. */
-  land = 0.5;
+  land = 0.56;
   anchor: Anchor;
   T = 0.01;
   t = 1;
@@ -62,6 +72,10 @@ export class Arm {
   rest = 0;
   sill = vec();
   private soft = false;
+  private near = false;
+  /** К рычажку и обратно ладонь едет по ободу: сколько углу ещё пройти в начале пути. */
+  private slip = 0;
+  private wrist = 0;
   readonly rim: Anchor;
   private fly: Pose | null = null;
   private shut = 0.62;
@@ -80,17 +94,22 @@ export class Arm {
   private v2 = vec();
   private q = new THREE.Quaternion();
   private rimPose: Pose = POSES.relaxed.slice();
+  private touch: Touch;
+  /** Форма для расхождения и вторая рука. */
+  balls = balls();
+  other: Arm | null = null;
   constructor(
     readonly side: 1 | -1,
     public skel: Skeleton,
     private grip: WheelGrip,
     private c: Controls,
   ) {
+    this.touch = new Touch(skel, side, c);
     this.rim = {
       id: 'rim',
       rim: true,
       pose: this.rimPose,
-      at: (o, s) => void grip.frame(this.eff(this.phi + s.steer * side), o, this.lift, this.tilt),
+      at: (o, s, slip = 0) => void grip.frame(this.eff(this.phi + s.steer * side) + slip, o, this.lift, this.tilt),
     };
     this.anchor = this.rim;
     this.rim.at(this.cur, c.now);
@@ -125,13 +144,18 @@ export class Arm {
   }
   go(a: Anchor, o: GoOptions = {}) {
     const { b, b0, v, v2, last } = this,
+      was = this.anchor,
+      near = !o.soft && ((a.id === 'stalk' && !!was.rim) || (was.id === 'stalk' && !!a.rim)),
+      held = this.slip * (1 - minjerk(this.t / this.T)),
+      from = (was.rim ? this.eff(this.theta) : STALK_PHI) + held,
       old = this.T,
       s0 = this.t / old;
     this.anchor = a;
     this.T = o.T ?? 0.7;
     this.t = 0;
-    a.at(b, this.c.now);
-    a.at(b0, this.c.prev);
+    this.slip = near ? from - (a.rim ? this.land : STALK_PHI) : 0;
+    a.at(b, this.c.now, this.slip);
+    a.at(b0, this.c.prev, this.slip);
     const dist = v.copy(this.cur.p).sub(b.p).length();
     qdiff(this.cur.q, b.q, v2);
     const T = (this.T = o.T ?? Math.min(1.15, Math.max(0.3, 0.34 + dist * 1.15 + v2.length() * 0.12)));
@@ -151,6 +175,16 @@ export class Arm {
     this.soft = !!o.soft;
     this.dep.copy(o.dep ?? ZERO);
     this.arr.copy(o.arr ?? ZERO);
+    // от обода и к ободу — вдоль нормали ладони: разогнутые пальцы сходят с трубки, не цепляя её
+    this.wrist = 0;
+    this.near = near;
+    if (!o.soft) {
+      // к рычажку ладонь съезжает по ободу, не отрываясь
+      const off = near ? 0.0015 : OFF;
+      this.wrist = this.near ? 0 : (o.wrist ?? 0.35);
+      if (was.rim || HELD.has(was.id)) this.dep.multiplyScalar(this.near ? 0 : 0.5).addScaledVector(v.set(0, 1, 0).applyQuaternion(this.cur.q), off);
+      if (a.rim || a.id === 'stalk') this.arr.multiplyScalar(this.near ? 0 : 0.5).addScaledVector(v.set(0, 1, 0).applyQuaternion(b.q), off);
+    }
     this.fly = o.fly ?? null;
     this.shut = o.shut ?? 0.62;
     this.hand = null;
@@ -163,13 +197,18 @@ export class Arm {
     this.last = dt;
     this.t += dt;
     const s = this.t / this.T;
-    this.anchor.at(b, this.c.now);
+    this.anchor.at(b, this.c.now, this.slip * (1 - minjerk(s)));
     cur.p.set(this.px[0].at(s), this.px[1].at(s), this.px[2].at(s)).add(b.p);
     if (s < 1) cur.p.addScaledVector(this.dep, humpOut(s)).addScaledVector(this.arr, humpIn(s));
     qexp(v.set(this.rx[0].at(s), this.rx[1].at(s), this.rx[2].at(s)), cur.q).multiply(b.q);
+    if (this.wrist && s < 1) cur.q.multiply(q.setFromAxisAngle(SIDE, this.wrist * 64 * (s * (1 - s)) ** 3));
+    // в полёте кисть обходит обод и другую руку
+    shape(this.balls, cur, this.elbow);
+    this.touch.clear(cur, s < 1 && !this.soft ? sstep(0.03, 0.25, s) * (1 - sstep(0.7, 0.97, s)) : 0, this.balls, this.other?.balls ?? null, dt, this.near ? 0 : 0.006);
+    shape(this.balls, cur, this.elbow);
     this.speed = v.copy(cur.p).sub(before.p).length() / dt;
     // пальцы
-    if (this.anchor.rim) this.grip.pose(this.eff(this.theta), this.loose, this.rimPose);
+    if (this.anchor.rim) this.grip.pose(this.eff(this.theta) + this.slip * (1 - minjerk(s)), this.loose, this.rimPose);
     const pose = this.hand ?? (this.fly && s < this.shut ? this.fly : this.anchor.pose),
       w = s < 1 ? 17 : 24;
     for (let i = 0; i < 20; i++) {
@@ -178,7 +217,7 @@ export class Arm {
       // жесты поверх хвата идут без пружины: удар пальца приходится точно на долю
       this.fingers[i] = p.step(pose[i], dt) + this.extra[i];
     }
-    this.skel.set(this.fingers);
+    this.touch.step(cur, this.fingers, dt);
     // локоть и плечо
     if (this.anchor.rim) rimPole(this.eff(this.theta), v);
     else v.copy(this.anchor.pole ?? DOWN);

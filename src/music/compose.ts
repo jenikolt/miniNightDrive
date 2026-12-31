@@ -4,7 +4,7 @@ import { Band, type Inst, type Mix, type Play } from './arrange';
 import { CELL, phrase, reend, refit, type At, type Mel, type Phrase } from './melody';
 import { barsOf, pastOf, plan, title, type Past, type Plan } from './plan';
 import { chance, pick, rng, type Rnd } from './rand';
-import { chord, mod, pcs, snap, type Chord, type Part } from './theory';
+import { chord, mod, pcs, snap, step, type Chord, type Part } from './theory';
 import { FINAL, harmony, INTO, turn, VAMP, type Harmony, type Turn } from './turns';
 export type { Past } from './plan';
 export interface Tune extends Song {
@@ -52,6 +52,21 @@ function answers(r: Rnd, ns: Mel[], c: At, end: number, where: boolean[]): Mel[]
   }
   return out;
 }
+/** Последний припев поётся чуть свободнее: одна-две долгие ноты получают хвостик через соседнюю ступень. */
+function adorn(r: Rnd, ns: Mel[], c: At): Mel[] {
+  let left = 2;
+  return ns.flatMap(n => {
+    if (n.len < 8 || !left || !chance(r, 0.5)) return [n];
+    left--;
+    const s = n.at + n.len - 4,
+      up = step(c(s), n.key, 1);
+    return [
+      { ...n, len: n.len - 4 },
+      { at: s, len: 2, key: up },
+      { at: s + 2, len: 2, key: snap(c(s + 2).scale, n.key) },
+    ];
+  });
+}
 export function compose(seed: number, tape: TapeId = 'evening', past: readonly Past[] = []): Tune {
   const r = rng(seed),
     p = plan(r, tape, past),
@@ -79,7 +94,7 @@ export function compose(seed: number, tape: TapeId = 'evening', past: readonly P
     stab = pick(r, STABS),
     whereV = [chance(r, 0.7), chance(r, 0.5), chance(r, 0.6)],
     whereC = [chance(r, 0.35), true, chance(r, 0.3)],
-    name = title(r),
+    name = title(r, past),
     sections: Part[] = [],
     bars = barsOf(p.form) + (p.end === 'ring' ? 2 : 0),
     seen: Record<string, number> = {},
@@ -153,8 +168,9 @@ export function compose(seed: number, tape: TapeId = 'evening', past: readonly P
       const full = occ > 0;
       band.drums(s, mix({ drums: d * 0.92, extra: full ? 0.4 : 0 }), { crash: !full, fill: fill(false) });
       band.bass(s, next, 0.76, false);
-      band.keys(s, next, 0.52);
-      band.guitar(s, next, p.verseGtr, p.verseGtr === 'arp' ? 0.42 : 0.44, full ? 0 : 4);
+      band.keys(s, next, 0.52, { most: full ? 6 : 5 });
+      // перебор держится под мелодией: в её регистре он бы её запутал
+      band.guitar(s, next, p.verseGtr, p.verseGtr === 'arp' ? 0.42 : 0.44, full ? 0 : 4, n, 72);
       // вторые восемь тактов: под мелодию ложится мягкий аккорд
       if (n > 8) band.pad(s, 0.36, 8);
       else band.pad(s, 0.36);
@@ -172,7 +188,8 @@ export function compose(seed: number, tape: TapeId = 'evening', past: readonly P
       band.lead(s, pre.notes, p.lead, 0.72);
     } else if (id === 'chorus') {
       const strong = final ? 1.06 : 1,
-        ns = moved(n === 8 ? chorus2.notes : [...chorus.notes, ...moved(chorus2.notes, 128)], 0, lift);
+        sung = moved(n === 8 ? chorus2.notes : [...chorus.notes, ...moved(chorus2.notes, 128)], 0, lift),
+        ns = final ? adorn(r, sung, at(s)) : sung;
       band.drums(s, mix({ hat: 1, extra: 0.5, clap: p.groove.clap || final }), { crash: true, fill: fill(nxt?.id !== 'verse') });
       if (n > 8) band.add('drum', (s.bar + 8) * 16, 4, 49, 0.55 * d);
       band.bass(s, next, 0.86 * strong, true);
@@ -245,4 +262,4 @@ export function compose(seed: number, tape: TapeId = 'evening', past: readonly P
     fade: p.end === 'fade' ? [(out.bar + 1) * 16 * sec16, total - 0.4] : null,
   };
 }
-export const remember = (past: Past[], t: Tune): Past[] => [...past, pastOf(t.plan)].slice(-6);
+export const remember = (past: Past[], t: Tune): Past[] => [...past, pastOf(t.plan, t.title)].slice(-6);
