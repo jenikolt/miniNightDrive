@@ -39,14 +39,13 @@ export const rich = () =>
       return [];
     }
   });
-/** Таблицы docs/ASSETS.md → список авторов для меню. */
+/** Откуда берётся список авторов для меню: общие файлы ведущего, звуки, музыка. Нужны заголовки и строки таблиц со ссылкой. */
+const CREDITS = ['docs/ASSETS.md', 'assets/audio/SOURCES-MUSIC.md', 'assets/audio/SOURCES.md'];
 const credits = () => {
-  let md = '';
-  try {
-    md = readFileSync(path.join(ROOT, 'docs/ASSETS.md'), 'utf8');
-  } catch {
-    return '';
-  }
+  const md = CREDITS.map(f => path.join(ROOT, f))
+    .filter(f => existsSync(f))
+    .map(f => readFileSync(f, 'utf8'))
+    .join('\n');
   const esc = s =>
     s
       .replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
