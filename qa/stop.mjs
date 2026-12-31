@@ -35,7 +35,8 @@ try {
           run(() => sim.car.mode === 'drive', 20);
           run(() => false, 7);
           sim.command({ do: 'stop' });
-          sec = run(() => sim.car.mode === 'parked', 30);
+          sec = run(() => sim.car.speed < 0.01, 30); // стоит; ручник ещё через секунду
+          run(() => sim.car.mode === 'parked', 5);
         } while (sim.car.stop?.scene !== scene && ++tries < 250);
         P.skip(0.05);
         P.step(1 / 30, 20);
@@ -45,7 +46,7 @@ try {
         P.step(1 / 30, 45);
         return { ok: ctx.env.outside > 0.5, got: sim.car.stop?.scene, tries, sec: +sec.toFixed(1), district: sim.car.district, tris: P.step(1 / 30).tris };
       }, scene);
-      if (!r.ok || r.got !== scene) bad++;
+      if (!r.ok || r.got !== scene || r.sec > 15) bad++;
       await p.screenshot({ path: `qa/shots/stop-${scene}${i || ''}${arg('tag', '')}.png` });
       const back = await p.evaluate(async () => {
         const P = __drive;

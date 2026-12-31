@@ -43,6 +43,8 @@ export function createStop(ctx: Ctx, rig: Rig, ui: UIRoot) {
         const u = X * Math.cos(h.yaw) - Z * Math.sin(h.yaw),
           v = X * Math.sin(h.yaw) + Z * Math.cos(h.yaw);
         if (Math.abs(u) < h.w / 2 + 0.7 && Math.abs(v) < h.d / 2 + 0.7) bad += 10;
+        // вплотную к стене она съедает полкадра
+        else if (Math.abs(u) < h.w / 2 + 1.7 && Math.abs(v) < h.d / 2 + 1.7) bad += 1.5;
       }
       for (const p of b.props) {
         const X = p.x - ex,
@@ -78,6 +80,8 @@ export function createStop(ctx: Ctx, rig: Rig, ui: UIRoot) {
       s(2.4, 1.5, 7.4, -0.8, 1.4, -4, 46), // спереди: фары в лицо
       s(2.3, 1.5, -9.5, -0.6, 1.6, 6, 42),
       s(2.4, 1.5, 9.5, -0.8, 1.5, -4, 42),
+      s(0.9, 1.5, -8.5, -0.6, 1.5, 6, 44), // тротуар узкий: с края проезжей части
+      s(-2.6, 1.5, -8, 0.2, 1.5, 6, 46),
       s(-6.2, 1.5, -6, 0.4, 1.5, 2, 48), // с дороги
       s(-6.2, 1.5, 6.5, 0.4, 1.5, -1, 48),
       s(-4.5, 1.6, -9, 0.4, 1.5, 4, 46),
