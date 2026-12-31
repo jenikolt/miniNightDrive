@@ -82,7 +82,7 @@ export function createRain(ctx: Ctx) {
         void main() { vec3 p; float wet = smoothstep( 0.05, 0.6, aRAIN ) * ( 1.0 - aCOVER );
           if ( iK < 0.5 ) { /* коронка: у каждого места свои часы, новый удар — новое место */
             float T = 0.13 + 0.12 * iS.w, c = aTIME / T + iS.z * 7.0, n = floor( c ), t = fract( c ); vec2 B = vec2( ${BOX[2].x.toFixed(1)}, ${BOX[2].z.toFixed(1)} ), h = h22( iS.xy * 611.0 + n * 0.37 ), r = h22( h * 97.0 + 3.0 );
-            p = vec3( uC2.x, 0.012, uC2.z ); p.xz += ( fract( h + uO2.xz / B ) - 0.5 ) * B; float s = 0.016 + 0.052 * r.x * r.x, d = distance( p, cameraPosition );
+            p = vec3( uC2.x, 0.012, uC2.z ); p.xz += ( fract( h + uO2.xz / B ) - 0.5 ) * B; float s = 0.013 + 0.038 * r.x * r.x, d = distance( p, cameraPosition );
             vC = lit( p + vec3( 0.0, 0.03, 0.0 ) ) * wet * ( 1.0 - t * t ) * ( 0.30 + 1.5 * r.y * r.y * r.y ) * step( r.x, aRAIN + 0.1 ); q = vec4( position.x, position.y + 0.5, t, iS.w * 60.0 );
             vec3 x = normalize( vec3( p.z - cameraPosition.z, 0.0, cameraPosition.x - p.x ) ); p += x * position.x * s * 1.2 + vec3( 0.0, ( position.y + 0.5 ) * s * 2.1, 0.0 ); }
           else { /* пыль стоит в луче, рисунок в ней летит навстречу */
@@ -96,8 +96,9 @@ export function createRain(ctx: Ctx) {
           else { /* коронка: стенка с зубцами растёт из точки, раскрывается и рвётся на брызги */
             float t = q.z, w = 0.16 + 0.40 * t, u = q.x / w, H = 2.2 * t * ( 1.0 - t ) * ( 0.7 + 0.3 * sin( q.w ) ), top = H * ( 0.80 + 0.12 * sin( u * 11.0 + q.w * 3.0 ) + 0.10 * sin( u * 5.0 - q.w ) ) * ( 0.65 + 0.35 * u * u );
             a = smoothstep( 1.15, 0.7, abs( u ) ) * smoothstep( top + 0.10, top - 0.06, q.y ) * ( 0.05 + 0.22 * u * u + 0.30 * smoothstep( top - 0.25, top, q.y ) ) * ( 1.0 - t );
-            for ( int i = 0; i < 5; i ++ ) { vec2 h = fract( sin( vec2( float( i ) * 7.3 + q.w, float( i ) * 3.1 + q.w * 1.7 ) ) * vec2( 91.7, 47.3 ) ), v = vec2( ( h.x - 0.5 ) * 1.9, 0.9 + 2.3 * h.y ), dd = q.xy - v * t * vec2( 1.0, 1.0 - t * 0.9 ), ax = normalize( vec2( v.x, v.y * ( 1.0 - 1.8 * t ) ) );
-              dd = vec2( dot( dd, ax ) * 0.55, dot( dd, vec2( -ax.y, ax.x ) ) ); a += exp( -dot( dd, dd ) * ( 260.0 + 500.0 * h.x ) ) * ( 0.5 + h.y ) * ( 1.0 - t * t ); } }
+            for ( int i = 0; i < 6; i ++ ) { vec2 h = fract( sin( vec2( float( i ) * 7.3 + q.w, float( i ) * 3.1 + q.w * 1.7 ) ) * vec2( 91.7, 47.3 ) ), v = vec2( ( h.x - 0.5 ) * 2.1, 0.8 + 2.4 * h.y ), dd = q.xy - vec2( ( h.x - 0.5 ) * 0.3, 0.0 ) - v * t * vec2( 1.0, 1.0 - t * 0.9 );
+              /* брызги — круглые точки, отрываются от кромки, а не растут из земли */ a += exp( -dot( dd, dd ) * ( 420.0 + 900.0 * fract( h.x * 7.7 ) ) ) * ( 0.6 + h.y ) * smoothstep( 0.10, 0.25, t ) * ( 1.0 - t * t ); }
+            /* круг на воде, видимый почти с ребра */ vec2 e = vec2( q.x / ( 0.25 + 0.7 * t ), q.y * 9.0 - 0.6 ); float ring = length( e ); a += 0.35 * smoothstep( 0.35, 0.0, abs( ring - 1.0 ) ) * ( 1.0 - t ) * step( q.y, 0.2 ); }
           gl_FragColor = vec4( vC * a, 0.0 ); }`,
     ),
   );
