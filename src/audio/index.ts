@@ -1,4 +1,7 @@
 import type { Ctx, Part } from '../core/types';
-export function createAudio(_ctx: Ctx): Part {
-  return {};
+import { Sound } from './sound';
+export function createAudio(ctx: Ctx): Part {
+  const s = new Sound(ctx);
+  ctx.audio = s;
+  return s;
 }

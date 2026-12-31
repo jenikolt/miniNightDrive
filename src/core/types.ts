@@ -192,7 +192,7 @@ export type SoundName =
   | 'handbrakeUp'
   | 'handbrakeDown'
   | 'keyOff'
-  | 'keyOn'
+  | 'keyOn' // со стартёром, около 2 с
   | 'wiperLever'
   | 'knob'
   | 'cassetteOut'
@@ -205,10 +205,10 @@ export type SoundName =
   // двери и улица: зовёт игра
   | 'doorOpen'
   | 'doorClose'
-  | 'steps'
+  | 'steps' // готовая фраза из четырёх шагов, около 2 с
   // интерфейс
   | 'click'
-  | 'tapeStart';
+  | 'tapeStart'; // звук играет сам в next() и tape()
 export type Bus = 'all' | 'music' | 'city';
 export interface AudioApi {
   /** По первому касанию: iOS. */
