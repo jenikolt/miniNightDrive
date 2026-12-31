@@ -5,6 +5,7 @@ import type { House } from '../sim/schema';
 import type { Ctx, MatName } from '../core/types';
 import { Pool, type PoolOptions, type Seen } from '../core/pool';
 import type { Shape } from './lo';
+import { Heap, type HeapModel } from './heap';
 const KEEP = ['position', 'normal', 'uv', 'color'];
 /** Геометрия модели по материалам, в координатах модели. Узлы из skip не входят. */
 export function parts(root: THREE.Object3D, skip: readonly string[] = []) {
@@ -34,7 +35,7 @@ export function parts(root: THREE.Object3D, skip: readonly string[] = []) {
   return [...bins].map(([mat, l]) => ({ mat, geo: l.length > 1 ? (mergeGeometries(l) ?? l[0]) : l[0] }));
 }
 /** Эти материалы светятся или прозрачны и рисуются отдельно; остальное склеивается в одну сетку с цветом в вершинах. */
-const APART = /glow|glass|vendingFace|^sign$/;
+const APART = /glow|glass|vendingFace|^sign$|^mesh$|^foliage$|^water$/;
 const solids = new WeakMap<Ctx, THREE.Material>();
 /** Общий материал склеенных предметов: цвет — в вершинах, поверх него краска экземпляра. */
 function solid(ctx: Ctx) {
@@ -48,6 +49,19 @@ function solid(ctx: Ctx) {
     solids.set(ctx, (m = q));
   }
   return m;
+}
+const heaps = new WeakMap<Ctx, Heap>();
+/** Общая куча предметов из обычных материалов. */
+export function heapOf(ctx: Ctx) {
+  let h = heaps.get(ctx);
+  if (!h) {
+    const m = solid(ctx).clone();
+    m.name = 'metalPaint';
+    heaps.set(ctx, (h = new Heap(m, ctx.quality.level < 2 ? 2800 : 7000)));
+    h.mesh.userData.noMirror = true;
+    ctx.scene.add(h.mesh);
+  }
+  return h;
 }
 /** Вписать цвет материала в вершины. */
 function dye(g: THREE.BufferGeometry, c: THREE.Color, k = 1) {
@@ -63,10 +77,16 @@ export interface PropOptions extends PoolOptions {
   box?: [MatName, number, number, number];
   /** Не рисовать в отражении дороги. */
   flat?: boolean;
+  /** Своим вызовом, не в общей куче: тяжёлая или таких сотни. */
+  apart?: boolean;
   /** Только эти узлы модели. */
   only?: string[];
   /** Своя геометрия вместо модели. */
   shape?: Shape;
+  /** Замена из кода, пока модели нет: геометрия и точки узлов. */
+  stand?: { shape: Shape; at?: Record<string, [number, number, number]> };
+  /** Без светящихся частей: лампу рисует общий запас. */
+  dark?: boolean;
   /** Материал, который красит цвет экземпляра. */
   tint?: MatName;
   /** Другой цвет материала внутри склейки: имя → цвет. */
@@ -78,9 +98,15 @@ export interface PropOptions extends PoolOptions {
 export class PropPool {
   pools: Pool[] = [];
   private tinted: boolean[] = [];
+  private pile: HeapModel[] = [];
+  private piled: boolean[] = [];
   /** Узлы модели: точки ламп, проводов. */
   at = new Map<string, THREE.Vector3>();
-  constructor(ctx: Ctx, name: string, o: PropOptions) {
+  constructor(
+    private ctx: Ctx,
+    name: string,
+    o: PropOptions,
+  ) {
     let list: { mat: THREE.Material; geo: THREE.BufferGeometry }[];
     if (o.shape) list = Object.entries(o.shape).map(([m, geo]) => ({ mat: ctx.mats.get(m as MatName), geo }));
     else if (ctx.assets.has(name)) {
@@ -95,10 +121,14 @@ export class PropPool {
         list = parts(some);
       } else list = parts(g, o.skip);
       g.traverse(n => this.at.set(n.name, n.getWorldPosition(new THREE.Vector3())));
+    } else if (o.stand) {
+      list = Object.entries(o.stand.shape).map(([m, geo]) => ({ mat: ctx.mats.get(m as MatName), geo }));
+      for (const [n, q] of Object.entries(o.stand.at ?? {})) this.at.set(n, new THREE.Vector3(...q));
     } else {
       const [mat, w, h, d] = o.box ?? ['metalDark', 0.5, 0.5, 0.5];
       list = [{ mat: ctx.mats.get(mat), geo: new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0) }];
     }
+    if (o.dark) list = list.filter(q => !/^glow/.test(q.mat.name));
     const white = new THREE.Color(1, 1, 1),
       paint = o.tint && ctx.mats.get(o.tint),
       lump: THREE.BufferGeometry[] = [],
@@ -115,6 +145,12 @@ export class PropPool {
     if (coat.length) out.push({ mat: solid(ctx), geo: mergeGeometries(coat)!, tint: true });
     if (lump.length) out.push({ mat: solid(ctx), geo: mergeGeometries(lump)!, tint: !!paint && !o.split });
     for (const { mat, geo, tint } of out) {
+      // всё из обычных материалов — в общую кучу: один вызов на все виды
+      if (mat === solids.get(ctx) && !o.apart) {
+        this.pile.push(heapOf(ctx).model(geo, o.from ?? 0, o.range ?? Infinity));
+        this.piled.push(tint);
+        continue;
+      }
       const p = new Pool(geo, mat, { ...o, attrs: tint ? { instanceColor: 3 } : undefined });
       if (tint) p.mesh.instanceColor = p.mesh.geometry.getAttribute('instanceColor') as THREE.InstancedBufferAttribute;
       p.mesh.name = 'decor:' + name + ':' + mat.name;
@@ -125,6 +161,10 @@ export class PropPool {
     }
   }
   add(key: string, m: THREE.Matrix4, c?: THREE.Color) {
+    this.pile.forEach((g, i) => {
+      const t = this.piled[i] ? c : undefined;
+      heapOf(this.ctx).put(key, g, m, t?.r ?? 1, t?.g ?? 1, t?.b ?? 1);
+    });
     for (let i = 0; i < this.pools.length; i++) this.tinted[i] ? this.pools[i].add(key, m, c?.r ?? 1, c?.g ?? 1, c?.b ?? 1) : this.pools[i].add(key, m);
   }
 }

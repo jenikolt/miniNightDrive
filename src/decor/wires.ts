@@ -121,8 +121,7 @@ export class Wires {
     const rows: Prop[][] = [[], [], [], []];
     for (const p of b.props)
       if (p.kind === 'pole') {
-        const key = this.chunks.of(b.key, p.x, p.z);
-        rows[+key.slice(key.lastIndexOf('/') + 1) >> 1]?.push(p);
+        rows[this.chunks.near(b.key, p.x, p.z).k].push(p);
       }
     for (let k = 0; k < 4; k++) {
       const row = rows[k],

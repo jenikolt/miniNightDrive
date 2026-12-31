@@ -115,6 +115,8 @@ export class SignLayer {
   private lantern: Pool;
   private arm: PropPool;
   private spot = { x: 0, z: 0 };
+  /** Улица дома с лавками или яркая полоса. */
+  private lively = false;
   constructor(
     private ctx: Ctx,
     private lamps: LampBook,
@@ -148,6 +150,9 @@ export class SignLayer {
     for (const h of b.houses) {
       if (!h.signs.length) continue;
       const key = this.chunks.of(b.key, h.x, h.z);
+      onHouse(h, 0, 1, this.spot);
+      const { mood } = b.streets[this.chunks.near(b.key, this.spot.x, this.spot.z).k];
+      this.lively = mood === 'shops' || mood === 'strip';
       for (let i = 0; i < h.signs.length; i++) this.one(b, key, h, h.signs[i], i);
       yield;
     }
@@ -158,10 +163,10 @@ export class SignLayer {
       seed = chance(h.seed, 31 + i * 7),
       hue = t.hue >= 0 ? t.hue : s.hue % 8,
       blink = Math.max(s.blink, t.blink);
-    // лавка ночью закрыта: щит погашен или светит вполсилы, живые места горят
+    // лавка ночью закрыта: щит погашен, живые места горят. На тихой улице вывеска одна — она горит, и ярче
     const day = !t.bases.some(k => k === 'bar' || k === 'konbini' || k === 'hotel' || k === 'garage' || k === 'blank'),
-      off = day && chance(h.seed, 71 + i) < (b.district === 'neon' ? 0.1 : b.district === 'downtown' ? 0.25 : 0.4);
-    let k = (off ? 0.06 : 0.85 + 0.3 * seed) * (b.district === 'lanes' ? 0.85 : 1);
+      off = day && this.lively && chance(h.seed, 71 + i) < (b.district === 'neon' ? 0.1 : 0.25);
+    let k = (off ? 0.06 : (this.lively ? 0.85 : 1.05) + 0.3 * seed) * (b.district === 'lanes' ? 0.85 : 1);
     // торцевая висит на кронштейне 0.3 м, у домов с лоджиями — за лоджией
     const out = h.style === 'flats' ? 1.2 : 0.32;
     // вписать надпись в отведённое место, не искажая букв больше чем на десятую
@@ -231,6 +236,25 @@ export class SignLayer {
     const H = Math.min(h, w / t.aspect);
     this.board(key, place(this.ctx, x, y, z, yaw, H * t.aspect, H, 0.03), ...t.uv, t.hue, 1, 0, 0);
   }
+  /** Вывеска на предмете с собственным светом. Точка — середина лица, абсолютная; вписать в w×h. */
+  wide(key: string, kind: 'fascia' | 'roof' | 'blade', title: string, x: number, y: number, z: number, yaw: number, w: number, h: number, d = 0.08) {
+    const t = SIGNS[kind].find(q => q.title.split(' / ')[0] === title);
+    if (t) this.face(key, t, t.hue < 0 ? 1 : t.hue, x, y, z, yaw, w, h, d);
+  }
+  /** Реклама на щите: своя у каждого места. */
+  ad(key: string, seed: number, x: number, y: number, z: number, yaw: number, w: number, h: number) {
+    const l = SIGNS.roof.filter(q => !q.bases.includes('hotel')),
+      t = l[seed % l.length];
+    this.face(key, t, t.hue < 0 ? 2 : t.hue, x, y, z, yaw, w, h);
+  }
+  private face(key: string, t: SignText, hue: number, x: number, y: number, z: number, yaw: number, w: number, h: number, d = 0.08) {
+    const H = Math.min(h, w / t.aspect);
+    this.board(key, place(this.ctx, x, y, z, yaw, H * t.aspect, H, d), ...t.uv, hue, 0.95, 0, 0);
+    this.spot.x = x;
+    this.spot.z = z;
+    this.lively = false;
+    this.glow(key, t, hue, 0.95, y, H * t.aspect, H, yaw);
+  }
   /** Полоса над стеклом магазинчика: надпись посередине, полосы того же щита тянутся до краёв. */
   private konbini(key: string, h: House, t: SignText, hue: number, seed: number) {
     const { ctx, spot } = this,
@@ -270,8 +294,8 @@ export class SignLayer {
       b = m[2] * g0 * 2.6 + g1 * 1.32 + s[2] * g2,
       top = Math.max(r, g, b),
       size = w ? Math.sqrt(w * h) : 0.6,
-      power = Math.min(0.85, top * k * (0.18 + size * 0.24));
+      power = Math.min(0.85, top * k * (0.18 + size * 0.24)) * (this.lively ? 1 : 1.7);
     if (power < 0.06 || y > 26) return;
-    this.lamps.add(key, this.spot.x, y, this.spot.z, r / top, g / top, b / top, power, 6 + size * 5, w / 2, h / 2, Math.sin(yaw), Math.cos(yaw));
+    this.lamps.add(key, this.spot.x, y, this.spot.z, r / top, g / top, b / top, power, (this.lively ? 6 : 8) + size * 5, w / 2, h / 2, Math.sin(yaw), Math.cos(yaw));
   }
 }

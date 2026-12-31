@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MatName } from '../core/types';
-type P3 = [number, number, number];
+export type P3 = [number, number, number];
 export type Shape = Partial<Record<MatName, THREE.BufferGeometry>>;
 /** Грани по четыре точки, обход против часовой стрелки снаружи; нормаль плоская. */
-class Sketch {
+export class Sketch {
   private bins = new Map<MatName, number[][]>();
   quad(m: MatName, a: P3, b: P3, c: P3, d: P3) {
     let l = this.bins.get(m);
@@ -48,8 +48,13 @@ class Sketch {
       const g = l.map(p => {
         const q = new THREE.BufferGeometry();
         q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-        q.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((p.length / 3) * 2), 2));
         q.computeVertexNormals();
+        // развёртка в метрах: сетке забора и коре она нужна
+        const n = q.attributes.normal,
+          side = Math.abs(n.getX(0)) > Math.abs(n.getZ(0)),
+          uv: number[] = [];
+        for (let i = 0; i < p.length; i += 3) uv.push(side ? p[i + 2] : p[i], Math.abs(n.getY(0)) > 0.7 ? p[i + 2] : p[i + 1]);
+        q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         return q;
       });
       out[m] = mergeGeometries(g)!;
@@ -57,7 +62,7 @@ class Sketch {
     return out;
   }
 }
-export const LO: Record<'bike' | 'crates' | 'bin' | 'planter' | 'car', () => Shape> = {
+export const LO: Record<'bike' | 'crates' | 'bin' | 'planter' | 'signal' | 'car', () => Shape> = {
   bike() {
     const s = new Sketch(),
       k: MatName = 'metalDark',
@@ -90,6 +95,14 @@ export const LO: Record<'bike' | 'crates' | 'bin' | 'planter' | 'car', () => Sha
   bin() {
     const s = new Sketch();
     s.turn('metalDark', [[0.21, 0.02], [0.3, 0.85], [0.001, 0.78]], 8);
+    return s.done();
+  },
+  signal() {
+    const s = new Sketch();
+    s.turn('metalDark', [[0.16, 0], [0.09, 0.5], [0.08, 6.12], [0.001, 6.14]], 5);
+    s.box('metalDark', -1.8, 5.84, 0, 3.6, 0.09, 0.09);
+    s.box('metalDark', -3, 5.36, 0.1, 1.2, 0.4, 0.2);
+    s.box('metalDark', -3, 5.74, 0.26, 1.2, 0.03, 0.24);
     return s.done();
   },
   planter() {
