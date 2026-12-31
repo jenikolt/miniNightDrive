@@ -165,7 +165,23 @@ input:focus-visible {
 #answer.on {
   opacity: 1;
 }
+#radio {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(136px + var(--b));
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 10px;
+}
 @media (max-width: 520px) {
+  #radio {
+    bottom: calc(200px + var(--b));
+  }
+  #radio .key {
+    padding: 0 12px;
+  }
   #keys {
     max-width: 330px;
     margin: 0 auto;

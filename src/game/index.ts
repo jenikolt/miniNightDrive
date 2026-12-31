@@ -2,6 +2,7 @@
 import type { Ctx, Part, Turn } from '../core/types';
 import type { Rig } from '../core/rig';
 import type { UIRoot } from '../ui';
+import { createStereo } from './stereo';
 export function createGame(ctx: Ctx, _rig: Rig, ui: UIRoot): Part {
   const h = ui.hooks,
     send = (c: Parameters<typeof ctx.sim.command>[0]) => {
@@ -18,8 +19,11 @@ export function createGame(ctx: Ctx, _rig: Rig, ui: UIRoot): Part {
     send({ do: ctx.car.mode === 'drive' || ctx.car.mode === 'starting' ? 'stop' : 'go' });
     ui.answer();
   };
+  const stereo = createStereo(ctx, ui);
+  h.tap = (x, y) => stereo.tap(x, y);
   return {
     update() {
+      stereo.update();
       ui.sync();
     },
   };
