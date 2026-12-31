@@ -4,7 +4,7 @@
 def railQuay(p):
     # перила набережной и моста: поручень на 1.0 м — ниже глаз водителя (1.185), между тонкими прутьями видна вода
     m = 'metalDark'
-    p.lathe(m, [(.075, 0), (.07, .06), (.036, .1), (.036, .95), (.05, .97), (.045, 1.02), (.001, 1.04)], seg=5, cap=False)
+    p.lathe(m, [(.075, 0), (.07, .06), (.03, .1), (.03, .95), (.045, .97), (.045, 1.02), (.001, 1.04)], seg=5, cap=False)
     bar(p, m, (-1, .985, 0), (1, .985, 0), .055, .04, caps='ab'); bar(p, m, (-1, .14, 0), (1, .14, 0), .03, .03, caps='ab')
     for i in range(8):
         x = -.875 + i * .25
@@ -44,10 +44,10 @@ def hedge(p):
     Q, T = [], []
     for i in range(pick(30, 170)):
         f = R.random(); x = R.uniform(-.93, .93); s = R.choice((-1, 1))
-        if f < .62: q, t = (x, 1.02, R.uniform(-.28, .28)), (R.gauss(0, .7), 1, R.gauss(0, .5))
+        if f < .62: q, t = (x, .97, R.uniform(-.3, .3)), (R.gauss(0, .7), 1, R.gauss(0, .5))
         else: y = R.uniform(.15, .95); q, t = (x, y, s * .37), (R.gauss(0, .8), R.uniform(-.2, .9), s * .9)
         Q.append(q); T.append(t)
-    leaves(p, Q, T, [pick(.21, .17)] * len(Q), [pick(.15, .11)] * len(Q), np.array((0, .45, 0)), 3, pick(0, 3), sq=(.05, 1, 1.4))
+    leaves(p, Q, T, [pick(.2, .2)] * len(Q), [pick(.13, .13)] * len(Q), np.array((0, .45, 0)), 3, pick(0, 4), sq=(.05, 1, 1.4))
 
 # ---------- фонари: узел bulb с glowWarm; плечо к +Z ----------
 def davit(p, H, out, r0, r1, seg, n, foot=True):

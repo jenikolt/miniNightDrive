@@ -1,17 +1,18 @@
 # b_tree.py — деревья: ствол и ветви bark, листва foliage отдельными карточками. Ночью виден силуэт: рваный край и просветы важнее массы.
 # Карточка — ромб (в подробной версии веточка из листьев), UV 0..1, v = 1 — кончик; нормали от середины кроны, лицо грани согласовано с ними.
-def leaves(p, Q, T, L, W, C, seed=1, sprig=0, sq=(1, 1, 1)):
+def leaves(p, Q, T, L, W, C, seed=1, sprig=0, sq=(1, 1, 1), leaf=.42):
     """Q — основания, T — направления кончиков, L и W — длина и ширина, C — середина кроны; sprig — листьев на веточке вместо ромба."""
     R = random.Random(seed); V, F, N, U = [], [], [], []
     for q, t, l, w in zip(Q, T, L, W):
         q = np.array(q, float); t = unit(np.array(t, float)); n = unit((q + t * l * .5 - C) * sq)
         s = np.cross(t, n); s = s if np.linalg.norm(s) > .05 else np.cross(t, (.3, .2, 1)); s = unit(s + .7 * n * R.uniform(-1, 1)); s = unit(s - t * s.dot(t))
         tris = [([0, 1, 2, 3], [q, q + t * l * .42 + s * w / 2, q + t * l, q + t * l * .5 - s * w / 2], [(.5, 0), (1, .42), (.5, 1), (0, .5)])]
-        if sprig:
+        if sprig < 0: tris = [([0, 1, 2], [q - s * w / 2, q + s * w / 2, q + t * l], [(0, 0), (1, 0), (.5, 1)])]
+        elif sprig:
             tris = []; u = np.cross(s, t)
             for i in range(sprig):
-                f = i / max(1, sprig - 1); a = q + t * l * f * .72; k = 0 if i == sprig - 1 else (1 if i % 2 else -1)
-                d = unit(t * .75 + s * k * .8 + u * R.uniform(-.45, .45)); e = np.cross(d, u); m = l * .42 * R.uniform(.8, 1.15) * (1.15 if k == 0 else 1); h = w * .24
+                f = i / max(1, sprig - 1); a = q + t * l * f * (1.14 - leaf); k = 0 if i == sprig - 1 else (1 if i % 2 else -1)
+                d = unit(t * .75 + s * k * .8 + u * R.uniform(-.45, .45)); e = np.cross(d, u); m = l * leaf * R.uniform(.8, 1.15) * (1.15 if k == 0 else 1); h = m * .3
                 P = [a, a + d * m * .45 + e * h, a + d * m, a + d * m * .4 - e * h]
                 tris.append(([0, 1, 2, 3], P, [(.5 + ((x - q) @ s) / w * .8, min(1, max(0, ((x - q) @ t) / l))) for x in P]))
         for f, P, uv in tris:
@@ -23,7 +24,7 @@ def clump(p, c, r, C, seed, sub=1, sy=.8, j=.24):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1); R = random.Random(seed)
     V = [np.array(v.co[:]) * (r, r * sy, r) * R.uniform(1 - j * 1.15, 1 + j * .85) + c for v in bm.verts]; F = [[v.index for v in f.verts] for f in bm.faces]; bm.free()
     return p.add(V, F, 'foliage', N=[unit(v - C) for v in V])
-def crown(p, B, C, n, l, w, seed, core=.62, sub=1, droop=.1, sprig=0, sy=.8):
+def crown(p, B, C, n, l, w, seed, core=.62, sub=1, droop=.1, sprig=0, sy=.8, leaf=.42):
     """Крона из пучков B = [(x, y, z, r)…]: n карточек делятся по поверхности пучков, внутрь кроны почти не попадают."""
     R = random.Random(seed); C = np.array(C, float); Q, T, L, W = [], [], [], []; S = sum(b[3] ** 2 for b in B)
     for i, (x, y, z, r) in enumerate(B):
@@ -33,9 +34,9 @@ def crown(p, B, C, n, l, w, seed, core=.62, sub=1, droop=.1, sprig=0, sy=.8):
         for j in range(k):                       # спираль Фибоначчи по сфере пучка
             h = 1 - 2 * (j + .5) / k; a = j * 2.39996 + i; d = np.array((math.sqrt(1 - h * h) * math.cos(a), h, math.sqrt(1 - h * h) * math.sin(a)))
             if d @ out < -.45: d = -d
-            t = unit(d + np.array([R.gauss(0, .55) for _ in range(3)]) + (0, -droop, 0)); q = c + d * (r, r * sy, r) * R.uniform(.45, .8)
+            t = unit(d + np.array([R.gauss(0, 1.1 if sprig < 0 else .55) for _ in range(3)]) + (0, -droop, 0)); q = c + d * (r, r * sy, r) * R.uniform(.15, .8) if sprig > 6 else c + d * (r, r * sy, r) * R.uniform(.45, .8)
             Q.append(q); T.append(t); m = R.uniform(.75, 1.2); L.append(l * m); W.append(w * m)
-    return leaves(p, Q, T, L, W, C, seed, sprig)
+    return leaves(p, Q, T, L, W, C, seed, sprig, leaf=leaf)
 def limb(p, P, r0, r1, seg=4, n=3):
     """Ветвь по точкам, сужается; торцы открыты: спрятаны в стволе и в листве."""
     P = spline(P, n) if n and len(P) > 2 else np.array(P, float)
@@ -54,7 +55,7 @@ def aim(az, up): return np.array((math.cos(az) * math.cos(up), math.sin(up), mat
 def bare(p, n1, n2, n3, seed):
     # голое городское дерево: сучья вверх и врозь, прутики на концах — кружево против неба
     R = random.Random(seed); H = 3.1
-    trunk(p, [(0, 0, 0), (0, .35, 0), (.05, 1.7, .03), (.02, H, 0), (.12, 4.7, -.1), (.05, 6.6, .05)], [.3, .19, .165, .15, .08, .015], pick(6, 8))
+    trunk(p, [(0, 0, 0), (0, .35, 0), (.05, 1.7, .03), (.02, H, 0), (.14, 4.4, -.1), (.2, 5.4, -.02)], [.3, .19, .165, .15, .07, .012], pick(6, 8))
     for i in range(n1):
         a = i * 2.39996 + .4; o = np.array((.02, H - .65 + 1.7 * i / n1, 0)); top = i >= n1 - 2
         e = 1.05 if top else R.uniform(.5, .8); l = R.uniform(3.7, 4.2) if top else R.uniform(3.0, 3.7); d = aim(a, e)
@@ -83,12 +84,13 @@ def treeRound(p):
     trunk(p, [(0, 0, 0), (.0, .3, 0), (.04, 1.6, 0), (0, 2.9, .03)], [.31, .2, .17, .15], pick(6, 9))
     for i, (x, y, z, r) in enumerate(ROUND):
         if i and i < pick(6, 9) or i == 0: limb(p, [(0, 2.55 + .06 * i, 0), (x * .35, lerp(2.7, y, .42), z * .35), (x * .92, y, z * .92)], .1 if i else .13, .03, pick(3, 5), pick(1, 3))
-    crown(p, ROUND, (0, 4.9, 0), pick(205, 270), pick(.86, .9), pick(.5, .66), 11, core=.62, sprig=pick(0, 5))
+    crown(p, ROUND, (0, 4.9, 0), pick(420, 370), pick(.62, .92), pick(.46, .66), 11, core=pick(.66, 0), sprig=pick(-1, 7), leaf=.235)
 @model('city')
 def treeRoundLo(p):
     p.lathe('bark', [(.2, 0), (.12, 4.2)], seg=3, cap=False)
-    C = np.array((0, 4.7, 0)); clump(p, np.array((.5, 5.75, -.25)), 1.9, C, 4, 1, .86, .14); clump(p, np.array((-.65, 4.8, .4)), 1.95, C, 9, 1, .74, .14); D = [aim(a, e) for a, e in ((0, -.1), (1.3, .2), (2.4, .7), (3.3, .35), (4.4, 0), (5.3, .5), (.8, 1.1))]
-    leaves(p, [(0, 5.2, 0) + d * (1.75, 1.75, 1.75) for d in D], [d + (.3 * math.cos(i * 1.9), .5, .3 * math.sin(i)) for i, d in enumerate(D)], [1.35] * 7, [1.0] * 7, C, 3)
+    C = np.array((0, 4.7, 0)); clump(p, np.array((.35, 5.75, -.1)), 2.2, C, 12, 1, .88, .16); clump(p, np.array((-.65, 4.75, .3)), 2.2, C, 5, 1, .66, .16); D = []
+    for i in range(14): h = lerp(-.7, .98, i / 13); a = i * 2.39996; D.append(np.array((math.sqrt(1 - h * h) * math.cos(a), h, math.sqrt(1 - h * h) * math.sin(a))))
+    leaves(p, [(0, 5.25, 0) + d * (2.0, 1.6, 2.0) for d in D], [d + (.95 * math.cos(i * 1.9), .8 * math.sin(i * 2.7), .95 * math.sin(i * 1.3)) for i, d in enumerate(D)], [.9] * 14, [1.3] * 14, C, 3, -1)
 
 def fir(p, tiers, n0, n1, seed, H=9.0, y0=2.55, r0=1.95, split=1):
     # хвойное: ярусы поникших лап, край рваный, ствол виден снизу

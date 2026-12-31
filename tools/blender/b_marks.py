@@ -47,10 +47,10 @@ def radioMast(p):
     m = 'metalDark'; H = 37.0; R = lambda h: lerp(2.5, .42, (h / H) ** .82); D = [aim(i * 2 * PI / 3 + PI / 2, 0) for i in range(3)]; at = lambda i, h: D[i % 3] * R(h) + (0, h, 0)
     Y = [0, 6.4, 12.0, 17.0, 21.6, 25.8, 29.8, 33.5, 37.0]
     for i in range(3):
-        for a, b in zip(Y[:-1:2], Y[2::2]): bar(p, m, at(i, a), at(i, b), lerp(.34, .17, a / H), sides=3)
+        for a, b in zip(Y[:-1:2], Y[2::2]): bar(p, m, at(i, a), at(i, b), lerp(.42, .24, a / H), sides=3)
         for k, (a, b) in enumerate(zip(Y[:-1], Y[1:])):
-            u, v = (i, i + 1) if k % 2 else (i + 1, i); bar(p, m, at(u, a), at(v, b), lerp(.19, .12, a / H), sides=3)
-            if k % 2: bar(p, m, at(i, a), at(i + 1, a), lerp(.19, .12, a / H), sides=3)
+            u, v = (i, i + 1) if k % 2 else (i + 1, i); bar(p, m, at(u, a), at(v, b), lerp(.24, .16, a / H), sides=3)
+            if k % 2: bar(p, m, at(i, a), at(i + 1, a), lerp(.24, .16, a / H), sides=3)
     p.lathe(m, [(.13, 36.8), (.09, 39.3), (.001, 39.4)], seg=5, cap=False)
     for h, a, r in ((25.5, .5, 1.0), (22.6, 3.3, .85)):
         d = aim(a, 0); c = d * (R(h) + .55) + (0, h, 0); M = Matrix.Translation(Vector(c)) @ Vector((0, 1, 0)).rotation_difference(Vector(d)).to_matrix().to_4x4()

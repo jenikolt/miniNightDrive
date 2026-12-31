@@ -46,20 +46,22 @@ def garageDoor(p):
     m, k = 'metalPaint', 'metalDark'
     for s in (-1, 1):
         n = 4; w = 1.72; P = []                  # волна профлиста: 8 граней на створку
-        for i in range(n): x = s * .88 - w / 2 + w * i / n; P += [(x, .1), (x + w / n * .5, .1), (x + w / n * .5, .15), (x + w / n, .15)] if i % 2 == 0 else [(x, .15), (x + w / n * .5, .15), (x + w / n * .5, .1), (x + w / n, .1)]
+        for i in range(n): x = s * .88 - w / 2 + w * i / n; P += [(x, .19), (x + w / n * .485, .19), (x + w / n * .505, .22), (x + w / n, .22)] if i % 2 == 0 else [(x, .22), (x + w / n * .485, .22), (x + w / n * .505, .19), (x + w / n, .19)]
         P = [q for i, q in enumerate(P) if not i or q != P[i - 1]]
         p.loft(m, [[(x, y, z) for x, z in P] for y in (.08, 3.5)], False, False, closed=False)
-        for y in (.06, 1.7, 3.42): block(p, m, 1.76, .12, .06, s * .885, y, .17, no='db')
-        for x in (s * .05, s * 1.72): block(p, m, .1, 3.46, .07, x, .06, .17, no='dub')
-        block(p, k, .05, .5, .07, s * .16, 1.15, .24, no='b'); block(p, k, .12, .3, .08, s * .88, 3.5, .17, no='b')
+        for y in (.06, 1.7, 3.42): block(p, m, 1.76, .12, .06, s * .885, y, .235, no='db')
+        for x in (s * .05, s * 1.72): block(p, m, .1, 3.46, .07, x, .06, .235, no='dub')
+        block(p, k, .05, .5, .07, s * .16, 1.15, .3, no='b'); block(p, k, .12, .3, .08, s * .88, 3.5, .24, no='b')
         block(p, 'concrete', .24, .75, .34, s * 1.98, 0, .22, no='db')
-    block(p, m, 4.0, .22, .3, 0, 3.72, .15, no='b')
+    block(p, m, 4.0, .22, .34, 0, 3.72, .17, no='b')
+    for s in (-1, 1): quad(p, m, [(s * 1.77, .06, .235 if s > 0 else 0), (s * 1.77, .06, 0 if s > 0 else .235), (s * 1.77, 3.54, 0 if s > 0 else .235), (s * 1.77, 3.54, .235 if s > 0 else 0)])   # бока полотна
+    quad(p, m, [(-1.77, 3.54, .235), (1.77, 3.54, .235), (1.77, 3.54, 0), (-1.77, 3.54, 0)])
     bar(p, k, (0, 4.3, 0), (0, 4.42, .42), .05, sides=3); p.lathe(k, [(.24, 4.2), (.08, 4.33), (.05, 4.45), (.001, 4.46)], 0, 0, .44, 8, cap=False)
     g = p.node('bulb', 0, 4.19, .44); g.lathe('glowWarm', [(.001, 4.14), (.09, 4.17), (.22, 4.205)], 0, 0, .44, 8, cap=False)
 @model('city')
 def garageDoorLo(p):
-    m = 'metalPaint'; block(p, m, 3.6, 3.5, .14, 0, 0, .07, no='db'); block(p, m, 4.0, .22, .3, 0, 3.72, .15, no='b')
-    for x in (-.9, 0, .9): block(p, 'metalDark', .05, 3.4, .03, x, .05, .15, no='dub')
+    m = 'metalPaint'; block(p, m, 3.6, 3.5, .23, 0, 0, .115, no='db'); block(p, m, 4.0, .22, .3, 0, 3.72, .15, no='b')
+    for x in (-.9, 0, .9): block(p, 'metalDark', .05, 3.4, .03, x, .05, .24, no='dub')
     g = p.node('bulb', 0, 4.19, .44); g.lathe('glowWarm', [(.001, 4.13), (.22, 4.2)], 0, 0, .44, 5, cap=False)
 @model('city')
 def ventBig(p):
