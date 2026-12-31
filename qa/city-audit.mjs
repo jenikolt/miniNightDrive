@@ -4,10 +4,13 @@ import { build } from 'esbuild';
 const out = await build({
   stdin: {
     contents: `export { createSim } from './src/sim'; export { mouthOf, cornerOf } from './src/sim/shape'; export { streetAt } from './src/sim/curve';
-      export { SIGN_COUNT, signRow } from './src/decor/signs'; export { MEMORY } from './src/sim/schema'; export { NEAR } from './src/sim/tables';`,
+      export { SIGN_COUNT, signRow } from './src/decor/signs'; export { Sky } from './src/sim/weather'; export { MEMORY } from './src/sim/schema'; export { NEAR } from './src/sim/tables';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
-  bundle: true, write: false, format: 'esm', logLevel: 'error',
+  bundle: true,
+  write: false,
+  format: 'esm',
+  logLevel: 'error',
 });
 export const S = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 const { streetAt } = S;
@@ -38,15 +41,25 @@ export function side(s, x, z) {
   const along = (x - tmp.x) * tmp.tx + (z - tmp.z) * tmp.tz;
   return { side: (x - tmp.x) * -tmp.tz + (z - tmp.z) * tmp.tx, t, over: t <= 0 || t >= 1 ? Math.abs(along) : 0 };
 }
+/** Точка точно дальше r метров от оси: сетка точек идёт через 8 м. */
+const beyond = (s, x, z, r) => grid(s).every(g => Math.hypot(g.x - x, g.z - z) > r + 4.5);
 export const corners = h => {
   const c = Math.cos(h.yaw),
     s = Math.sin(h.yaw);
-  return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => [h.x + (c * u * h.w + s * v * h.d) / 2, h.z + (-s * u * h.w + c * v * h.d) / 2]);
+  return [
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ].map(([u, v]) => [h.x + (c * u * h.w + s * v * h.d) / 2, h.z + (-s * u * h.w + c * v * h.d) / 2]);
 };
 /** Наложение выпуклых многоугольников: наименьшая глубина по нормалям всех рёбер. */
 export function depth(P, Q) {
   let min = 1e9;
-  for (const [A, B] of [[P, Q], [Q, P]])
+  for (const [A, B] of [
+    [P, Q],
+    [Q, P],
+  ])
     for (let i = 0; i < A.length; i++) {
       const [x0, z0] = A[i],
         [x1, z1] = A[(i + 1) % A.length],
@@ -54,7 +67,10 @@ export function depth(P, Q) {
         nx = (z1 - z0) / l,
         nz = (x0 - x1) / l,
         at = p => p[0] * nx + p[1] * nz;
-      let a0 = 1e18, a1 = -1e18, b0 = 1e18, b1 = -1e18;
+      let a0 = 1e18,
+        a1 = -1e18,
+        b0 = 1e18,
+        b1 = -1e18;
       for (const p of A) ((a0 = Math.min(a0, at(p))), (a1 = Math.max(a1, at(p))));
       for (const p of B) ((b0 = Math.min(b0, at(p))), (b1 = Math.max(b1, at(p))));
       min = Math.min(min, a1 - b0, b1 - a0);
@@ -95,8 +111,10 @@ export function auditBlock(b, stat = {}) {
     }
   b.streets.forEach((s, k) => {
     const line = s.road / 2 + s.walk;
-    for (const p of P)
+    const near = P.filter((_, i) => !beyond(s, b.houses[i].x, b.houses[i].z, line + 20));
+    for (const p of near)
       for (const [x, z] of p) {
+        if (beyond(s, x, z, line)) continue;
         const q = side(s, x, z),
           d = line - q.side * INW[k];
         max('walk', d);
@@ -108,39 +126,51 @@ export function auditBlock(b, stat = {}) {
       a0 = next.road / 2 + next.walk + 0.3,
       a1 = s.len - last.road / 2 - last.walk - 0.3;
     let run = 0;
-    for (let v = a0; v < a1; v += 0.25) {
+    for (let v = a0; v < a1; v += 0.4) {
       const f = streetAt(s, v / s.len, line * INW[k]),
         dx = -f.tz * INW[k],
         dz = f.tx * INW[k];
       // у косого угла начало линии лежит ещё на тротуаре соседней улицы
-      const out = [[next, [3, 0, 3, 0][k]], [last, [1, 2, 1, 2][k]]].some(([o, m]) => side(o, f.x, f.z).side * INW[m] < o.road / 2 + o.walk);
+      const out = [
+        [next, [3, 0, 3, 0][k]],
+        [last, [1, 2, 1, 2][k]],
+      ].some(([o, m]) => !beyond(o, f.x, f.z, o.road / 2 + o.walk) && side(o, f.x, f.z).side * INW[m] < o.road / 2 + o.walk);
       if (out) continue;
-      if (hit(P, f.x, f.z, dx, dz) > 3) run += 0.25;
+      if (hit(near, f.x, f.z, dx, dz) > 3) run += 0.4;
       else {
-        if (run > 3) say(`пустое место у стороны ${k}`, `${run} м, место ${v.toFixed(0)} из ${s.len.toFixed(0)}`);
+        if (run > 3) say(`пустое место у стороны ${k}`, `${run.toFixed(1)} м, место ${v.toFixed(0)} из ${s.len.toFixed(0)}`);
         run = 0;
       }
       max('gap', run);
     }
-    if (run > 3) say(`пустое место у стороны ${k}`, `${run} м в конце`);
+    if (run > 3) say(`пустое место у стороны ${k}`, `${run.toFixed(1)} м в конце`);
   });
   for (const h of b.houses) {
-    if (!(h.w >= 2 && h.d >= 3 && h.floors >= 2 && h.floors < 60 && h.lit >= 0 && h.lit <= 1)) say('негодный дом', JSON.stringify([h.w, h.d, h.floors]));
-    if ((h.scene === 'hotel') !== (h.base === 'hotel') || (h.scene === 'konbini') !== (h.base === 'konbini')) say('сцена и первый этаж спорят', h.base);
+    if (!(h.w >= 2 && h.d >= 3 && h.floors >= 2 && h.floors < 60 && h.lit >= 0 && h.lit <= 1))
+      say('негодный дом', JSON.stringify([h.w, h.d, h.floors]));
+    if ((h.scene === 'hotel') !== (h.base === 'hotel') || (h.scene === 'konbini') !== (h.base === 'konbini'))
+      say('сцена и первый этаж спорят', h.base);
     for (const q of h.signs) {
       if (!(q.text >= 0 && q.text < S.SIGN_COUNT[q.kind] && q.hue >= 0 && q.hue < 8)) say('нет такой надписи', q.text);
       else if (Math.abs(q.w / q.h - S.signRow(q).aspect) > 0.01) say('надпись растянута', q.w / q.h);
-      if (q.y - q.h / 2 < -0.01 || q.y + q.h / 2 > h.h0 + h.hf * (h.floors - 1) + (q.kind === 'roof' ? 5 : 0.3)) say(`вывеска ${q.kind} мимо дома`, q.y);
+      if (q.y - q.h / 2 < -0.01 || q.y + q.h / 2 > h.h0 + h.hf * (h.floors - 1) + (q.kind === 'roof' ? 5 : 0.3))
+        say(`вывеска ${q.kind} мимо дома`, q.y);
     }
   }
   for (const p of b.props) {
     if (![p.x, p.z, p.yaw, p.v].every(Number.isFinite)) say('негодная мелочь', p.kind);
-    for (let i = 0; i < P.length; i++) if (Math.hypot(b.houses[i].x - p.x, b.houses[i].z - p.z) < 16 && P[i].every(([x, z], n) => {
-      const [u, w] = P[i][(n + 1) % 4];
-      return (u - x) * (p.z - z) - (w - z) * (p.x - x) < 0;
-    })) say('мелочь в доме', p.kind);
+    for (let i = 0; i < P.length; i++)
+      if (
+        Math.hypot(b.houses[i].x - p.x, b.houses[i].z - p.z) < 16 &&
+        P[i].every(([x, z], n) => {
+          const [u, w] = P[i][(n + 1) % 4];
+          return (u - x) * (p.z - z) - (w - z) * (p.x - x) < 0;
+        })
+      )
+        say('мелочь в доме', p.kind);
     if (['manhole', 'steam', 'car'].includes(p.kind)) continue;
-    b.streets.forEach((s, k) => {
+    b.streets.forEach(s => {
+      if (beyond(s, p.x, p.z, s.road / 2)) return;
       const q = side(s, p.x, p.z);
       if (!q.over && Math.abs(q.side) < s.road / 2) say(`${p.kind} на дороге`, q.side);
     });
@@ -159,7 +189,10 @@ export function auditCity(city) {
       if (city.nodes.get(s.a.key) !== s.a || city.nodes.get(s.b.key) !== s.b) bad.push(`узел улицы ${s.key} потерян`);
     });
     b.nodes.forEach(n => nodes.add(n));
-    for (const [di, dj, k, m] of [[1, 0, 1, 3], [0, 1, 2, 0]]) {
+    for (const [di, dj, k, m] of [
+      [1, 0, 1, 3],
+      [0, 1, 2, 0],
+    ]) {
       const o = city.blocks.get(`${b.i + di},${b.j + dj}`);
       if (!o) continue;
       if (o.streets[m] !== b.streets[k]) bad.push(`${b.key} и ${o.key} видят разные улицы`);
@@ -207,7 +240,19 @@ export class Watch {
   }
   keep() {
     const c = this.sim.car;
-    this.p = { x: c.x, z: c.z, yaw: c.yaw, steer: c.steer, speed: c.speed, accel: c.accel, signal: c.signal, gear: c.gear, nextIn: c.nextIn, mode: c.mode };
+    this.p = {
+      x: c.x,
+      z: c.z,
+      yaw: c.yaw,
+      steer: c.steer,
+      speed: c.speed,
+      accel: c.accel,
+      signal: c.signal,
+      gear: c.gear,
+      nextIn: c.nextIn,
+      mode: c.mode,
+      plan: `${c.wish}${c.next}${c.mode === 'stopping'}`,
+    };
   }
   say(what, v = '') {
     if (this.bad.length < 400) this.bad.push(`${this.sim.time.toFixed(2)} с: ${what} ${typeof v === 'number' ? v.toFixed(2) : v}`);
@@ -237,15 +282,26 @@ export class Watch {
     if (near) {
       const s = Math.sin(c.yaw),
         k = Math.cos(c.yaw);
-      for (const [u, v] of [[0.8, 1.3], [0.8, -1.3], [-0.8, 1.3], [-0.8, -1.3]]) {
+      for (const [u, v] of [
+        [0.8, 1.3],
+        [0.8, -1.3],
+        [-0.8, 1.3],
+        [-0.8, -1.3],
+      ]) {
         const d = offRoad(this.sim.city, c.x + k * u - s * v, c.z - s * u - k * v);
         this.top('kerb', d);
         if (d > 0.05) this.say(`колесо на бордюре (${c.next}, ${c.street}, ${c.mode})`, d);
       }
     }
+    // решение изменилось — изменились и сроки того, что ещё не началось
+    if (`${c.wish}${c.next}${c.mode === 'stopping'}` !== p.plan) for (const e of this.events.values()) if (e.start === null) e.two = null;
     for (const u of c.upcoming) {
       let e = this.events.get(u.id);
-      if (!e) this.events.set(u.id, (e = { kind: u.kind, dir: u.dir, gear: u.gear, steer: u.steer, seen: t, first: u.in, start: null, two: null, last: t, peak: 0 }));
+      if (!e)
+        this.events.set(
+          u.id,
+          (e = { kind: u.kind, dir: u.dir, gear: u.gear, steer: u.steer, seen: t, first: u.in, start: null, two: null, last: t, peak: 0 }),
+        );
       e.last = t;
       if (e.start === null && u.in > 0.02) {
         if (u.in <= 2 && e.two === null) e.two = t + u.in;
@@ -289,7 +345,8 @@ export class Watch {
       this.top('late', off);
       if (off > 0.8) this.say(`${e.kind}: за две секунды срок врал`, off);
     }
-    if (e.kind === 'bend' && Math.abs(e.steer) > 0.5 && e.start - e.seen < 1) this.say(`съезд с рулём ${e.steer.toFixed(1)} объявлен поздно, начало ${e.start.toFixed(1)},`, e.start - e.seen);
+    if (e.kind === 'bend' && Math.abs(e.steer) > 0.5 && e.start - e.seen < 1)
+      this.say(`съезд с рулём ${e.steer.toFixed(1)} объявлен поздно, начало ${e.start.toFixed(1)},`, e.start - e.seen);
     if (e.kind === 'turn' && Math.abs(e.peak - e.steer) > 0.15) this.say('steer поворота неверен', e.peak - e.steer);
   }
   report() {

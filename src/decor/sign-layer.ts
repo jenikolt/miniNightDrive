@@ -128,13 +128,13 @@ export class SignLayer {
     this.box = new Pool(boxGeo(), mat, { max: 20000, attrs, range: cut });
     this.boxLo = new Pool(boxGeo(false), mat, { max: 20000, attrs, from: cut + 1e-3, range: low ? 130 : Infinity });
     if (low) {
-      this.boxFar = new Pool(boxGeo(false), mat, { max: 20000, attrs, from: 130 + 1e-3, range: 340 });
+      this.boxFar = new Pool(boxGeo(false), mat, { max: 20000, attrs, from: 130 + 1e-3, range: 300 });
       this.boxFar.mesh.name = 'decor:sign:boxFar';
       this.boxFar.mesh.userData.noMirror = true;
       ctx.scene.add(this.boxFar.mesh);
     }
-    this.disc = new Pool(discGeo(low ? 10 : 24), mat, { max: 1600, attrs, range: low ? 90 : 260 });
-    this.lantern = new Pool(lanternGeo(low ? 4 : 7, low ? 4 : 6), mat, { max: 2600, attrs, range: low ? 70 : 150 });
+    this.disc = new Pool(discGeo(low ? 8 : 24), mat, { max: 1600, attrs, range: low ? 200 : 260 });
+    this.lantern = new Pool(lanternGeo(low ? 4 : 7, low ? 4 : 6), mat, { max: 2600, attrs, range: low ? 130 : 180 });
     this.arm = new PropPool(ctx, 'signArm', { max: low ? 1 : 24000, range: 70, flat: true, box: ['signFrame', 0.06, 0.06, 0.3] });
     for (const [n, p] of [['box', this.box], ['boxLo', this.boxLo], ['disc', this.disc], ['lantern', this.lantern]] as const) {
       p.mesh.name = 'decor:sign:' + n;
@@ -209,6 +209,16 @@ export class SignLayer {
       return;
     }
     if (s.kind === 'fascia' && h.base === 'konbini' && h.w > 5.5 && ctx.assets.has('konbiniFront')) return this.konbini(key, h, t, hue, seed);
+    if (s.kind === 'fascia' && h.base === 'hotel') {
+      // имя гостиницы стоит на козырьке (hotelCanopy: 3.8×2.3 м, верх 3.69 м): на стене козырёк его закрывает
+      H = Math.min(0.75, 3.7 / t.aspect);
+      W = H * t.aspect;
+      onHouse(h, 0, 2.2, spot);
+      const y = 3.73 + H / 2;
+      this.board(key, place(ctx, spot.x, y, spot.z, h.yaw, W, H, 0.12), ...t.uv, hue, k, 0, seed);
+      this.glow(key, t, hue, k, y, W, H, h.yaw);
+      return;
+    }
     const roof = s.kind === 'roof';
     onHouse(h, s.at, roof ? -0.9 : 0.3, spot);
     this.board(key, place(ctx, spot.x, s.y, spot.z, h.yaw, W, H, roof ? 0.4 : 0.2), ...t.uv, hue, k, blink, seed);

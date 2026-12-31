@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { House } from '../sim/schema';
 import type { Ctx, MatName } from '../core/types';
 import { Pool, type PoolOptions, type Seen } from '../core/pool';
+import type { Shape } from './lo';
 const KEEP = ['position', 'normal', 'uv', 'color'];
 /** Геометрия модели по материалам, в координатах модели. Узлы из skip не входят. */
 export function parts(root: THREE.Object3D, skip: readonly string[] = []) {
@@ -64,6 +65,8 @@ export interface PropOptions extends PoolOptions {
   flat?: boolean;
   /** Только эти узлы модели. */
   only?: string[];
+  /** Своя геометрия вместо модели. */
+  shape?: Shape;
   /** Материал, который красит цвет экземпляра. */
   tint?: MatName;
   /** Другой цвет материала внутри склейки: имя → цвет. */
@@ -79,7 +82,8 @@ export class PropPool {
   at = new Map<string, THREE.Vector3>();
   constructor(ctx: Ctx, name: string, o: PropOptions) {
     let list: { mat: THREE.Material; geo: THREE.BufferGeometry }[];
-    if (ctx.assets.has(name)) {
+    if (o.shape) list = Object.entries(o.shape).map(([m, geo]) => ({ mat: ctx.mats.get(m as MatName), geo }));
+    else if (ctx.assets.has(name)) {
       const g = ctx.assets.model(name);
       if (o.only) {
         g.updateMatrixWorld(true);

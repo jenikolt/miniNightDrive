@@ -47,6 +47,7 @@ const TABLE: Record<MatName, Def> = {
   nail: c([9, 1.1, 0, 0], 0.26),
   sleeve: c([5, 0.3, 0.35, 0], 0.95),
   cuff: c([5, 0.3, 0.5, 0], 0.95),
+  denim: c([11, 0.3, 0.45, 0], 0.95),
   watchCase: c([6, 1, 0, 0], 0.2, 1),
   watchFace: c([8, 0.6, 0, 0], 0.4),
   watchStrap: c([1, 0.8, 0.4, 0], 0.5),

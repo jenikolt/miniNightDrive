@@ -23,6 +23,34 @@ def close(p, ang, solid, gap=.0006, hi=(88, 100, 62), order=FOUR):
                 if d(x) < gap: b = x; break
             ang[(n, i)] = (max(a, b - 2), ang.get((n, i), (0, 0))[1])
     return ang
+def close_thumb(p, ang, solid, x0, c, d0, w=(0, -.35, 1), dev=(26, 40, 26, 30), n=3600):
+    """Большой палец на теле: подушечка касается, кожа не входит. Подушечка — со стороны w от оси (c, d0): ближе к ладони и снизу. Случайный поиск от x0 = (сгиб 1, отведение, сгиб 2, сгиб 3)."""
+    V, N, W, names = p.wv, np.zeros_like(p.wv), p.ww, p.rig.names
+    j = [names.index(f'thumb{i}') for i in (1, 2, 3)]
+    own = np.flatnonzero(W[:, j].sum(1) > .35)
+    ns, ps = CHAIN['thumb'][2][2], CHAIN['thumb'][0]
+    ax = nrm(ps[3] - ps[2])
+    q = V[own] - ps[2]
+    t, h = q @ ax / np.linalg.norm(ps[3] - ps[2]), q @ nrm(ns)
+    pad = (W[own][:, j[2]] > .9) & (t > .25) & (t < .95) & (h > np.quantile(h[W[own][:, j[2]] > .9], .80))    # ns смотрит на ладонную сторону
+    c, d0, w, tip = np.array(c, float), nrm(d0), nrm(w), W[own][:, j[2]] > .9
+    F3 = lbs(V, N, W, p.rig.pose(rots(ang)))[0][W[:, [names.index('index2'), names.index('index3'), names.index('middle3')]].sum(1) > .6][::2]
+    def cost(x):
+        a = {('thumb', 0): (x[0], x[1]), ('thumb', 1): (x[2], 0), ('thumb', 2): (x[3], 0)}
+        P = lbs(V[own], N[own], W[own], p.rig.pose(rots({**ang, **a})))[0]
+        d = solid(P)
+        m = P[pad].mean(0) - c; m = nrm(m - (m @ d0) * d0)
+        b = 1e3 * max(0, .001 - np.linalg.norm(P[tip][:, None] - F3[None], axis=2).min())
+        return 900 * max(0, .0002 - d.min()) + 250 * abs(np.quantile(d[pad], .15) - .0008) + 60 * max(0, d[pad].mean() - .003) + .6 * (1 - m @ w) + b + .0002 * float(((x - x0) ** 2).sum()), a, d.min(), d[pad].min()
+    rnd, x0, dev = np.random.default_rng(4), np.array(x0, float), np.array(dev, float)
+    lo, hi = np.array((-20, -45, -5, -8)), np.array((45, 45, 55, 65))
+    x, best = x0, cost(x0)
+    for i in range(n):
+        y = np.clip(x + rnd.normal(size=4) * dev * (1 - i / n) ** 2 * .6, lo, hi)
+        k = cost(y)
+        if k[0] < best[0]: x, best = y, k
+    print(f'  большой палец: кожа до тела {best[2] * 1000:.1f} мм, подушечка {best[3] * 1000:.1f} мм, цена {best[0]:.3f}')
+    return {**ang, **best[1]}
 def rots(ang): return {f'{n}{i + 1}': flex(n, i, *v) for (n, i), v in ang.items()}
 def four(a, b, c, sp=(6, 1.5, -4, -11), step=(0, 0, 0)):
     return {(n, i): (v + step[i] * k, sp[k] if i == 0 else 0) for k, n in enumerate(FOUR) for i, v in enumerate((a, b, c))}
@@ -36,7 +64,8 @@ KNOB = dict(c=(.002, -.0385, -.066), r=.024)
 def poses(p):
     out = {}
     g = {**four(30, 40, 20, (4, 1, -2, -6)), ('thumb', 0): (8, -6), ('thumb', 1): (18, 0), ('thumb', 2): (18, 0)}
-    out['rim'] = (close(p, dict(g), rod_sdf(RIM['c'], RIM['d'], RIM['r'])), 'rod')
+    rod = rod_sdf(RIM['c'], RIM['d'], RIM['r'])
+    out['rim'] = (close_thumb(p, close(p, dict(g), rod), rod, (8, -6, 18, 18), RIM['c'], RIM['d']), 'rod')
     k = {**four(20, 30, 20, (9, 2, -6, -16)), ('thumb', 0): (4, 10), ('thumb', 1): (12, 0), ('thumb', 2): (14, 0)}
     ball = lambda P: np.linalg.norm(P - np.array(KNOB['c']), axis=1) - KNOB['r']
     out['knob'] = (close(p, k, ball, hi=(60, 62, 40)), 'ball')

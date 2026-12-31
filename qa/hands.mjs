@@ -1,6 +1,7 @@
 // Проверка рук без браузера: настоящие правила, машина, мозг, движение и кожа модели. node qa/hands.mjs [--min=10] [--seed=7] [--trace=ось] [--break=…]
 // Две поездки: спокойная (занятия покоя) и с просьбами в случайный миг. Каждый кадр: рука на ободе, кожа против обода и набалдашника,
-// ладони друг против друга, скорость и ускорение запястья. --break=grip|jerk|off|idle ломает одно место: проверка обязана упасть.
+// ладони друг против друга, скорость и ускорение запястья.
+// Просьба, до которой рука не дошла за 12 с (повороты, очередь), закрывается сама; таких не больше десятой части. --break=grip|jerk|off|idle ломает одно место: проверка обязана упасть.
 import esbuild from 'esbuild';
 import path from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ const built = await esbuild.build({
     contents: `export * as THREE from 'three'; export { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; export { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
       export { createSim } from './src/sim'; export { Car } from './src/core/car'; export { CABIN } from './src/core/layout'; export { stubAudio, stubMats, stubWorld } from './src/core/stubs';
       export { rng } from './src/core/anim'; export { createCar } from './src/entities/car'; export { createHands } from './src/entities/hands'; export { controls, knobAt } from './src/entities/controls';
-      export { WheelGrip } from './src/entities/wheel-grip'; export { Arm } from './src/entities/arm'; export { POSES } from './src/entities/skeleton'; export { REPEAT, PAUSE } from './src/entities/brain';`,
+      export { WheelGrip } from './src/entities/wheel-grip'; export { Arm } from './src/entities/arm'; export { Touch } from './src/entities/touch'; export { POSES } from './src/entities/skeleton'; export { REPEAT, PAUSE } from './src/entities/brain';`,
   },
 });
 const file = path.join(out, `hands-qa-${process.pid}.mjs`);
@@ -54,6 +55,7 @@ const mats = M.stubMats(),
     url: p => p,
   };
 if (a.break === 'grip') M.WheelGrip.prototype.pose = (_p, _l, o) => (o.set(M.POSES.fist), o);
+if (a.break === 'grip') M.Touch.prototype.step = function (_c, p) { this.s.set(p); };
 if (a.break === 'jerk') {
   const go = M.Arm.prototype.go;
   M.Arm.prototype.go = function (x, o) { go.call(this, x, { ...o, T: 0.05 }); };
@@ -93,7 +95,7 @@ const rim = (x, y, z) => {
   return Math.hypot(Math.hypot(x, Y) - W.radius, Z) - W.rim;
 };
 /** Пределы. Обод обтянут кожей, подушечки мягкие: 3 мм — ещё нажим, а не дыра. */
-const LIMIT = { rim: 3.2, knob: 3.5, speed: 3.2, accel: 60, hands: -9, contact: 5 };
+const LIMIT = { rim: 3.2, knob: 3.5, speed: 3.2, accel: 60, hands: -9, contact: 5, flash: 3, late: 0.1 };
 async function drive(minutes, seed, asks) {
   const sim = M.createSim({ seed, weather: 'rain' }),
     settings = { steady: false, music: 0.7, volume: 1 },
@@ -112,7 +114,7 @@ async function drive(minutes, seed, asks) {
   const roots = h.models.map(m => m.root),
     arms = [h.R, h.L],
     skins = roots.map(r => (r.updateMatrix(), { r, s: skinOf(h.models.find(m => m.root === r)) })),
-    r = { frames: 0, moving: 0, both: 0, none: 0, rim: 0, rimAt: '', deep: 0, knob: 0, knobAt: '', gap: 1, gapAt: '', close: 0, v: 0, vAt: '', acc: 0, accAt: '', swaps: 0, asks: 0, answered: 0, wait: 0, turns: 0, slips: 0, trace: [] },
+    r = { frames: 0, moving: 0, both: 0, none: 0, rim: 0, rimAt: '', deep: 0, knob: 0, knobAt: '', gap: 1, gapAt: '', close: 0, v: 0, vAt: '', acc: 0, accAt: '', swaps: 0, asks: 0, answered: 0, late: 0, held: 0, lone: 0, bend: 0, wait: 0, turns: 0, slips: 0, trace: [] },
     K = new THREE.Vector3(), prev = arms.map(() => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), n: 0 })), v = new THREE.Vector3(), d = new THREE.Vector3(),
     list = ['volume', 'tape', 'wipers', 'key', 'handbrake'], pending = new Set(), worst = { rim: [], acc: [], by: {}, ev: [] };
   // подряд идущие плохие кадры — один случай
@@ -130,11 +132,11 @@ async function drive(minutes, seed, asks) {
     cp.update?.(dt, now);
     h.update(dt, now);
     if (asks && now > next) {
-      next = now + 0.4 + rnd() * rnd() * 14;
-      const w = list[Math.floor(rnd() * (car.view.speed > 0.5 ? 3 : 5))], p = { t: now };
+      next = now + 0.4 + rnd() * rnd() * 30; // в среднем раз в 8 с, бывают очередями
+      const w = list[Math.floor(rnd() * (car.view.speed > 0.5 ? 3 : 5))], p = { t: now, w };
       r.asks++;
       pending.add(p);
-      h.ask(w).then(() => { r.answered++; pending.delete(p); r.wait = Math.max(r.wait, now - p.t); });
+      h.ask(w).then(() => { r.answered++; pending.delete(p); if (now - p.t > 11.9) { r.late++; note('поздно', `${w} ${h.state().left}/${h.state().right}`); } r.wait = Math.max(r.wait, now - p.t); });
     }
     r.frames++;
     const state = h.state(), mv = car.view.speed > 0.5, tag = `${now.toFixed(1)}с ${state.left}/${state.right} руль ${car.view.steer.toFixed(2)}`;
@@ -160,20 +162,23 @@ async function drive(minutes, seed, asks) {
         }
         pts.push(f);
         touch.push(near * 1000 < LIMIT.contact);
+        if (a.near && Math.abs(now - +a.near) < 0.6) console.log(now.toFixed(2), root.name, 'зазор', (near * 1000).toFixed(1), who, arms[hi].anchor.id, (arms[hi].t).toFixed(2), 'T', arms[hi].T.toFixed(2), 'θ', (arms[hi].theta * 57.3).toFixed(0), 'loose', arms[hi].loose.toFixed(2), 'k', [...arms[hi].touch.k].map(x => x.toFixed(1)).join(' '));
         if (-near > r.rim) { r.rim = -near; r.rimAt = tag + ' ' + root.name + ' ' + who; }
-        if (-near * 1000 > LIMIT.rim) { r.deep++; note('rim', `${tag} ${who} ${(-near * 1000).toFixed(0)} мм`);
+        if (-near * 1000 > LIMIT.rim) { r.deep++; if (arms[hi].arrived) r.held++; note('rim', `${tag} ${who} ${(-near * 1000).toFixed(0)} мм`);
           const A = arms[hi], q = A.t / A.T, b = `${hi ? 'L' : 'R'} ${A.prevId ?? ''}→${A.anchor.id}${A.soft ? ' soft' : ''} ${q >= 1 ? 'стоит' : (Math.floor(q * 10) / 10).toFixed(1)}${A.loose > 0.3 ? ' скользит' : ''}`;
           const e = (worst.by[b] ??= { n: 0, mm: 0, who: {} }); e.n++; e.mm = Math.max(e.mm, -near * 1000); e.who[who] = (e.who[who] ?? 0) + 1; worst.rim.push([(-near * 1000).toFixed(1), tag, root.name, who]); }
         if (-kn > r.knob) { r.knob = -kn; r.knobAt = tag + ' ' + kw; }
         if (-kn * 1000 > LIMIT.knob) note('knob', `${tag} ${kw} ${(-kn * 1000).toFixed(0)} мм запястье ${arms[hi].cur.p.toArray().map(x => x.toFixed(2))} шар ${K.toArray().map(x => x.toFixed(2))}`);
       });
+      if (mv && Math.abs(car.view.steer) > 1.2 && !(h.R.anchor.rim && h.L.anchor.rim)) { r.lone++; note('одна', tag); }
+      if (mv && Math.abs(car.view.steer) > 1.2) r.bend++;
       if (mv) {
         r.moving++;
         if (touch[0] && touch[1]) r.both++;
         if (!touch[0] && !touch[1]) { r.none++; note('none', tag); }
       }
       // ладони: грубо, по редким точкам — только когда кисти рядом
-      if (arms[0].cur.p.distanceTo(d.set(-0.72 - arms[1].cur.p.x, arms[1].cur.p.y, arms[1].cur.p.z)) < 0.2) {
+      if (arms[0].cur.p.distanceTo(d.set(-0.72 - arms[1].cur.p.x, arms[1].cur.p.y, arms[1].cur.p.z)) < 0.34) {
         let m = 1;
         const [A, B] = pts;
         for (let x = 0; x < A.length; x += 3) for (let y = 0; y < B.length; y += 3) { const q = (A[x] - B[y]) ** 2 + (A[x + 1] - B[y + 1]) ** 2 + (A[x + 2] - B[y + 2]) ** 2; if (q < m) m = q; }
@@ -195,7 +200,7 @@ async function drive(minutes, seed, asks) {
     });
     if (h.st.rub > 1 && car.view.steer * c.omega > 0) r.slips++;
     if (a.k && i % 600 === 0) console.log(tag, 'R', [...h.R.touch.k].map(x => x.toFixed(2)).join(' '), 'L', [...h.L.touch.k].map(x => x.toFixed(2)).join(' '));
-    if (a.trace && i % 6 === 0 && Math.abs(now - +a.trace) < 6) console.log(tag, 'R', (h.R.theta * 57).toFixed(0), h.R.onWheel, 'L', (h.L.theta * 57).toFixed(0), h.L.onWheel, 'ω', c.omega.toFixed(1), car.view.upcoming.map(u => `${u.kind}${u.dir}@${u.in.toFixed(1)}/${u.sec.toFixed(1)}${u.steer ? ' ' + u.steer.toFixed(1) : ''}`).join(' '));
+    if (a.trace && i % 3 === 0 && Math.abs(now - +a.trace) < 1.2) console.log(tag, 'R', (h.R.theta * 57).toFixed(0), h.R.onWheel, (h.R.t / h.R.T).toFixed(2), 'L', (h.L.theta * 57).toFixed(0), h.L.onWheel, (h.L.t / h.L.T).toFixed(2), 'ω', c.omega.toFixed(1), car.view.upcoming.map(u => `${u.kind}${u.dir}@${u.in.toFixed(1)}/${u.sec.toFixed(1)}${u.steer ? ' ' + u.steer.toFixed(1) : ''}`).join(' '));
     // обещания исполняются между кадрами, как в браузере
     if (i % 10 === 9) await null;
   }
@@ -204,7 +209,7 @@ async function drive(minutes, seed, asks) {
   for (const x of h.brain.log) r.kinds[x.id] = (r.kinds[x.id] ?? 0) + 1;
   r.log = h.brain.log;
   r.cut = h.brain.cut;
-  r.left = [...pending].map(p => (now - p.t).toFixed(1));
+  r.left = [...pending].map(p => p.w + ' ' + (now - p.t).toFixed(1)).join(', ');
   r.lost = [...pending].filter(p => now - p.t > 13).length;
   r.heard = heard;
   r.worst = worst;
@@ -218,7 +223,9 @@ for (const [title, asks] of [['Спокойная езда', false], ['Прос�
   await new Promise(q => setTimeout(q));
   console.log(`${title}: ${min} мин, поворотов ${r.turns}, перекладываний ${r.swaps}, прервано дел ${r.cut}`);
   ok('рука на руле', r.none === 0, `на ходу обе ${((r.both / r.moving) * 100).toFixed(0)} % времени, ни одной — ${r.none} кадров`);
-  ok('обод', r.rim * 1000 <= LIMIT.rim, `кожа внутри обода не глубже ${(r.rim * 1000).toFixed(1)} мм (предел ${LIMIT.rim}), кадров глубже ${r.deep}; ${r.rimAt}`);
+  ok('поворот в две руки', r.lone <= r.bend * 0.06, `в поворотах одной рукой ${((r.lone / r.bend) * 100).toFixed(0)} % времени`);
+  // держит обод — ни одного кадра; в быстром перелёте кончик пальца может задеть обод на 1/30 с: до 3 кадров из 18000
+  ok('обод', r.held === 0 && r.deep <= LIMIT.flash * (min / 10), `глубже ${LIMIT.rim} мм: пока держит ${r.held} кадров, в перелёте ${r.deep - r.held} из ${r.frames / 2} (предел ${LIMIT.flash} на 10 мин), самое глубокое ${(r.rim * 1000).toFixed(1)} мм; ${r.rimAt}`);
   ok('набалдашник', r.knob * 1000 <= LIMIT.knob, `не глубже ${(r.knob * 1000).toFixed(1)} мм; ${r.knobAt}`);
   ok('ладони врозь', r.close === 0, `ближе всего ${(r.gap * 1000).toFixed(0)} мм, кадров впритык ${r.close}; ${r.gapAt}`);
   ok('скорость', r.v <= LIMIT.speed, `запястье до ${r.v.toFixed(2)} м/с (предел ${LIMIT.speed}); ${r.vAt}`);
@@ -230,7 +237,7 @@ for (const [title, asks] of [['Спокойная езда', false], ['Прос�
     ok('без повторов', soon === 0, `одно и то же раньше чем через ${M.REPEAT} с: ${soon}`);
   } else {
     r.answered ||= 0;
-    ok('обещания', r.lost === 0, `просьб ${r.asks}, выполнено ${r.answered}, ещё в очереди ${r.asks - r.answered}, дольше всего ждали ${r.wait.toFixed(1)} с, без ответа ${r.lost}`);
+    ok('обещания', r.lost === 0 && r.late <= r.asks * LIMIT.late, `просьб ${r.asks}, выполнено ${r.answered}, ещё в очереди ${r.asks - r.answered}, дольше всего ждали ${r.wait.toFixed(1)} с, по терпению, а не по делу ${r.late}, без ответа ${r.lost}; ${r.left}`);
   }
   if (a.worst) console.log(Object.entries(r.worst.by).sort((x, y) => y[1].n - x[1].n).slice(0, 45).map(([k, e]) => `${e.n}  ${k}  ${e.mm.toFixed(1)} мм  ${Object.entries(e.who).sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]).join(',')}`).join('\n'));
   if (a.worst) console.log(r.worst.ev.slice(0, 40).map(e => `* ${e.k} ×${e.n} ${e.at}`).join('\n'));

@@ -117,6 +117,7 @@ export type MatName =
   | 'nail'
   | 'sleeve'
   | 'cuff'
+  | 'denim' // джинсы водителя
   | 'watchCase'
   | 'watchFace'
   | 'watchStrap'

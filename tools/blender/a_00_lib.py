@@ -12,7 +12,7 @@ COL.update(dash=(.075, .07, .072), dashHard=(.05, .048, .05), dashTrim=(.42, .3,
     fabricSeat=(.2, .15, .13), headliner=(.42, .38, .34), carpet=(.09, .075, .07), rubber=(.03, .03, .032), dialFace=(.05, .045, .04),
     dialNeedle=(1, .35, .08), stereoFace=(.06, .06, .065), stereoGlow=(.35, .8, .45), lampGreen=(.1, .8, .25), lampRed=(.85, .08, .05),
     cassette=(.62, .58, .5), mirrorGlass=(.35, .42, .5), carGlass=(.6, .7, .75, .18), carPaint=(.09, .12, .2), paperTag=(.8, .74, .6),
-    skin=(.72, .47, .34), nail=(.82, .58, .48), sleeve=(.065, .07, .095), cuff=(.045, .048, .066), watchCase=(.62, .62, .62),
+    skin=(.72, .47, .34), nail=(.82, .58, .48), sleeve=(.065, .07, .095), cuff=(.045, .048, .066), denim=(.06, .08, .14), watchCase=(.62, .62, .62),
     watchFace=(.75, .72, .62), watchStrap=(.12, .07, .045), glowWarm=(1, .8, .5), glowRed=(1, .15, .1))
 HI_MODELS['hands'] = ['handR', 'sleeve', 'watch']
 HI_MODELS['cabin'] = ['wheel', 'cabinShell', 'shifter', 'handbrake', 'dials', 'stereo', 'mirror', 'ignition', 'carBody']
