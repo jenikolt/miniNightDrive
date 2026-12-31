@@ -1,0 +1,117 @@
+// Мелочь на тротуаре и дороге: ряд у бордюра и ряд у стен домов.
+import type { Block, House, Prop, PropKind } from './schema';
+import { DISTRICT } from './tables';
+import { axisOf, ENDS, frame, INWARD, mouthOf } from './shape';
+import type { Rand } from './random';
+import type { Row } from './houses';
+
+/** Машины у бордюра стороны: места на оси улицы. Водитель ищет между ними, где встать. */
+export type Parked = readonly number[];
+const f = frame();
+export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Parked[], void> {
+  const D = DISTRICT[b.district],
+    P = D.props,
+    parked: number[][] = [[], [], [], []];
+  for (let k = 0; k < 4; k++) {
+    const st = b.streets[k],
+      ax = axisOf(st),
+      w = INWARD[k],
+      lane = st.kind === 'lane',
+      a = mouthOf(b, k, 0) + 1.2,
+      z = ax.len - mouthOf(b, k, 1) - 1.2,
+      len = z - a,
+      kerb = st.road / 2 + (lane ? 0.28 : 0.5),
+      busy: [number, number][] = [];
+    const free = (s: number, half: number) => s - half > a - 1 && s + half < z + 1 && !busy.some(([p, q]) => s + half > p && s - half < q);
+    /** side — от оси к кварталу. Лицо (+z) к дороге, по ходу a→b или против. */
+    const put = (kind: PropKind, s: number, side: number, v: number, half: number, face: 'road' | 'along' | 'back' = 'road') => {
+      ax.frame(s, f);
+      const rx = -f.tz * w,
+        rz = f.tx * w,
+        dx = face === 'road' ? -rx : face === 'along' ? f.tx : -f.tx,
+        dz = face === 'road' ? -rz : face === 'along' ? f.tz : -f.tz;
+      b.props.push({ kind, x: f.x + rx * side, z: f.z + rz * side, yaw: Math.atan2(dx, dz), v });
+      if (half) busy.push([s - half, s + half]);
+    };
+    // светофор за перекрёстком, лицом к тем, кто подъезжает
+    const e = w > 0 ? 0 : 1,
+      other = b.streets[ENDS[k][e]];
+    if (!lane && other.kind !== 'lane') put('signal', e ? z + 0.6 : a - 0.6, kerb, other.kind === 'avenue' ? 0 : 1, 0.8, e ? 'along' : 'back');
+    // столбы держит левая сторона улицы, фонари переулка висят напротив
+    const poles = st.wires && w < 0,
+      n = Math.max(1, Math.round(len / 27)),
+      step = len / n;
+    if (poles) for (let i = 0; i < n; i++) put('pole', a + step * (i + 0.5), kerb, r.int(0, 2), 0.7);
+    if (!(lane && poles))
+      for (let i = 0; i < n; i++) put('lamp', a + step * (i + (poles ? 0.06 : w < 0 ? 0.3 : 0.75)) + r.range(-0.6, 0.6), kerb, lane ? 1 : 0, 0.7);
+    // машины у бордюра: одна кучка на полсотни метров, чтобы между ними было где встать
+    if (!lane)
+      for (let from = a + 4; from + 30 < z; from += 50) {
+        if (!r.chance(D.parked * 2.2)) continue;
+        const cars = r.int(1, 3);
+        let s = from + r.range(2, 14);
+        for (let i = 0; i < cars && s + 3 < Math.min(z - 4, from + 46); i++, s += 5.7 + r.range(0, 0.9)) {
+          ax.frame(s, f);
+          const x = f.x - (f.tz * w * st.road) / 2,
+            y = f.z + (f.tx * w * st.road) / 2;
+          if (rows[k].houses.some(h => h.scene && Math.hypot(h.x - x, h.z - y) < h.d / 2 + 16)) continue;
+          // у машины перёд −z, как у нашей: справа стоят по ходу a→b
+          put('car', s, st.road / 2 - 1.12, r.int(0, 5), 0, w > 0 ? 'back' : 'along');
+          parked[k].push(s);
+        }
+      }
+    const amount = (rate: number) => {
+      const x = (rate * len) / 100;
+      return Math.floor(x) + (r.chance(x % 1) ? 1 : 0);
+    };
+    if (!lane) {
+      for (const [kind, half, side, k1] of [
+        ['hydrant', 0.6, 0, 1], ['mailbox', 0.5, 0, 1], ['phone', 0.8, 0.3, 1], ['planter', 1, 0, 0.5], ['bench', 1.1, 0.1, 1],
+      ] as const)
+        for (let i = amount(P[kind] * k1); i > 0; i--) {
+          const s = r.range(a, z);
+          if (free(s, half)) put(kind, s, kerb + side, r.int(0, 3), half);
+        }
+      for (let i = amount(P.cone); i > 0; i--) {
+        const s = r.range(a + 2, z - 2);
+        if (free(s, 1.2)) for (let j = 0; j < 2; j++) put('cone', s - 0.5 + j, kerb - 0.1, 0, j ? 0 : 1.2);
+      }
+      for (let i = amount(P.bike * 0.4); i > 0; i--) {
+        const s = r.range(a, z);
+        if (free(s, 1.2)) for (let j = 0; j < 3; j++) put('bike', s - 0.6 + j * 0.6, kerb + 0.45, r.int(0, 3), j ? 0 : 1.2);
+      }
+    }
+    // у стен: место у края фасада, дверь посередине свободна
+    const ends: { h: House; u: number }[] = [];
+    for (const h of rows[k].houses)
+      if (h.scene !== 'hotel' && h.w > 5.5) for (const u of [-1, 1]) if (!h.signs.some(q => q.kind === 'stand' && Math.sign(q.at) === u)) ends.push({ h, u });
+    const wall = (kind: PropKind, half: number, out: number, along: boolean, many = 1) => {
+      if (!ends.length) return;
+      const { h, u } = ends.splice(Math.floor(r() * ends.length), 1)[0],
+        c = Math.cos(h.yaw),
+        s = Math.sin(h.yaw);
+      for (let i = 0; i < many; i++) {
+        const at = u * (h.w / 2 - half - 0.15 - i * half * 2),
+          x = h.x + c * at + s * (h.d / 2 + out),
+          y = h.z - s * at + c * (h.d / 2 + out),
+          q = ax.project(x, y).s;
+        if (Math.abs(at) < half + 0.7 || q < a - 2 || q > z + 2) return;
+        b.props.push({ kind, x, z: y, yaw: h.yaw + (along ? Math.PI / 2 : 0), v: r.int(0, 3) });
+      }
+    };
+    for (let i = amount(P.vending); i > 0; i--) wall('vending', 0.52, 0.42, false, r.chance(0.35) ? 2 : 1);
+    for (let i = amount(P.crates); i > 0; i--) wall('crates', 0.5, 0.4, false);
+    for (let i = amount(P.bin); i > 0; i--) wall('bin', 0.35, 0.36, false, r.chance(0.4) ? 2 : 1);
+    for (let i = amount(P.planter * (lane ? 1 : 0.5)); i > 0; i--) wall('planter', 0.4, 0.3, false, r.int(1, 3));
+    for (let i = amount(P.bike * (lane ? 1 : 0.6)); i > 0; i--) wall('bike', 0.9, 0.35, true);
+    // люки на своей половине дороги, из некоторых идёт пар
+    const mid = lane ? 1.3 : st.kind === 'street' ? 1.7 : r.pick([1.6, 4.8]);
+    for (let i = amount(1.1); i > 0; i--) put('manhole', r.range(a, z), mid + r.range(-0.4, 0.4), r.int(0, 2), 0);
+    for (let i = amount(D.steam * (lane ? 0.3 : 1)); i > 0; i--) {
+      const s = r.range(a, z);
+      for (const kind of ['manhole', 'steam'] as const) put(kind, s, mid, 0, 0);
+    }
+    yield;
+  }
+  return parked;
+}

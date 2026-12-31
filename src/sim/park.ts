@@ -1,0 +1,86 @@
+// Где встать: свободное место у бордюра, лучше перед гостиницей или магазинчиком.
+import type { House, SceneId } from './schema';
+import type { City } from './city';
+import { Along, shiftLen, type Cross } from './path';
+import { LANE, type Route } from './route';
+export interface Halt {
+  on: Along;
+  /** Место на улице (v), метров до него, сдвиг от оси и длина подъезда к бордюру. */
+  v: number;
+  x: number;
+  off: number;
+  ramp: number;
+  scene: SceneId;
+  house: House | null;
+  block: string;
+}
+/** Не дольше стольких секунд до полной остановки. */
+const LIMIT = 13.6,
+  FAR = 150;
+/** reach — через сколько секунд проедем x метров; speedAt — с какой скоростью. */
+export function park(
+  city: City,
+  route: Route,
+  ahead: { on: Along | Cross; x: number }[],
+  speed: number,
+  reach: (x: number) => number,
+  speedAt: (x: number) => number,
+): Halt | null {
+  // едем как ехали, потом тормозим
+  const time = (x: number) => {
+      const v = speedAt(Math.max(0, x - 40)),
+        brake = Math.min(x, (v * v) / 2.9);
+      return reach(x - brake) + (2 * brake) / Math.max(1, v) + 1;
+    },
+    least = (speed * speed) / 3.2 + 4;
+  let spot: Halt | null = null,
+    beside: Halt | null = null,
+    special: Halt | null = null;
+  for (const { on, x } of ahead) {
+    if (!(on instanceof Along)) continue;
+    const side = city.rightOf(on.street, on.dir);
+    if (!side) continue;
+    const half = on.street.road / 2,
+      kerb = half - 1.09,
+      now = Math.max(0, -x),
+      cars = side.parked.map(s => on.v(s)),
+      // оставить место, чтобы потом выехать до перекрёстка
+      last = on.end - route.mouth(on) - 24,
+      make = (v: number, off: number, house: House | null): Halt | null => {
+        const X = x + v;
+        if (X < least || X > FAR || v > last) return null;
+        const by = off - on.target,
+          // скорость там, где начнём прижиматься: уже тормозим
+          vr = Math.min(speedAt(Math.max(0, X - 22)), Math.sqrt(2 * 1.45 * 22)),
+          ramp = shiftLen(by, vr);
+        // за секунду до начала рука уже знает
+        if (v - ramp - 2 < now + (now ? speed * 1.3 : 1)) return null;
+        return { on, v, x: X, off, ramp, scene: house?.scene ?? 'street', house, block: side.b.key };
+      },
+      free = (m: Halt) => !cars.some(q => q > m.v - m.ramp * 0.75 - 2.5 && q < m.v + 13);
+    for (const h of side.b.houses) {
+      if (!h.scene) continue;
+      const q = on.axis.project(h.x + (Math.sin(h.yaw) * h.d) / 2, h.z + (Math.cos(h.yaw) * h.d) / 2);
+      // дом смотрит именно на эту улицу
+      if (Math.abs(Math.abs(q.side) - half - on.street.walk) > 1.2 || q.side * on.dir < 0) continue;
+      for (const by of [0, -3, 3, -6]) {
+        const m = make(on.v(q.s) + by, kerb, h);
+        if (!m || !free(m) || time(m.x) > LIMIT) continue;
+        if (!special || m.x < special.x) special = m;
+        break;
+      }
+    }
+    if (!spot)
+      for (let v = now; v < last; v += 1.5) {
+        const m = make(v, kerb, null);
+        if (m && free(m)) {
+          spot = m;
+          break;
+        }
+        // рядом с чужими машинами, не доезжая до бордюра
+        beside ??= make(v, Math.max(LANE[on.street.kind].outer, half - 3.2), null);
+      }
+  }
+  if (special) return special;
+  return spot && (!beside || time(spot.x) < LIMIT) ? spot : (beside ?? spot);
+}

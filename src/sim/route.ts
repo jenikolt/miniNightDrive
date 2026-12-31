@@ -1,0 +1,141 @@
+// Маршрут: какая кривая ведёт через перекрёсток и куда водителю хочется самому.
+import type { Street, StreetKind, Turn } from './schema';
+import { Along, arc, HAND, straight, wheel, type Cross } from './path';
+import { cornerOf } from './shape';
+import type { City } from './city';
+import { clamp, type Rand } from './random';
+
+/** Сдвиг полосы от оси: у середины и у края. */
+export const LANE: Record<StreetKind, { inner: number; outer: number }> = {
+  avenue: { inner: 1.6, outer: 4.8 },
+  street: { inner: 1.6, outer: 1.6 },
+  lane: { inner: 1.4, outer: 1.4 },
+};
+const WIDE: Record<StreetKind, number> = { avenue: 3, street: 2, lane: 1 },
+  /** Курс стороны света: 0 +x, 1 −z, 2 −x, 3 +z. */
+  WAYS = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+export const wayOf = (a: Along) => a.street.axis + (a.dir > 0 ? 0 : 2);
+export const nodeOf = (a: Along) => (a.dir > 0 ? a.street.b : a.street.a);
+export interface Plan {
+  turn: Turn;
+  cross: Cross;
+  /** Из какой полосы начинается кривая. */
+  lane: number;
+}
+export class Route {
+  private bearing: number;
+  private bearingAt = 0;
+  private turns: Turn[] = [];
+  private seen = new Map<string, number>();
+  constructor(
+    private city: City,
+    private r: Rand,
+  ) {
+    this.bearing = r() * Math.PI * 2;
+  }
+  /** Поперечные улицы у конца a. */
+  private sides(a: Along): Street[] {
+    const n = nodeOf(a),
+      w = wayOf(a);
+    return [this.city.from(n, (w + 1) % 4), this.city.from(n, (w + 3) % 4)].filter(s => !!s);
+  }
+  /** Расстояние от узла до начала закругления. */
+  mouth(a: Along) {
+    return this.sides(a).reduce((m, s) => Math.max(m, s.road / 2 + cornerOf(a.street.kind, s.kind)), 6);
+  }
+  /** Кривая через перекрёсток; null — так здесь не проехать. */
+  plan(a: Along, turn: Turn): Plan | null {
+    const n = nodeOf(a),
+      w = wayOf(a),
+      way = turn === 'left' ? (w + 1) % 4 : turn === 'right' ? (w + 3) % 4 : turn === 'back' ? (w + 2) % 4 : w,
+      st = this.city.from(n, way),
+      kind = a.street.kind;
+    if (!st) return null;
+    const mouth = this.mouth(a),
+      dir: 1 | -1 = way < 2 ? 1 : -1,
+      L = LANE[st.kind],
+      l = LANE[kind],
+      wide = kind === 'avenue';
+    let lane = l.inner;
+    if (turn === 'right') lane = l.outer;
+    else if (turn === 'straight' && wide && st.kind === 'avenue') lane = Math.abs(a.target - l.inner) < Math.abs(a.target - l.outer) ? l.inner : l.outer;
+    // та же улица, но уже в нужной полосе: перестроение закончится раньше
+    const from = new Along(a.street, a.dir, a.s0, lane),
+      full = from.end,
+      out = (cross: number, off: number) => new Along(st, dir, dir > 0 ? cross : st.len - cross, off);
+    if (turn === 'straight') {
+      const cross = straight(from, full - mouth, out(mouth, wide && st.kind === 'avenue' ? lane : L.inner));
+      return { turn, cross, lane };
+    }
+    let cross: Cross | null = null;
+    if (turn === 'back') {
+      // разворот помещается, если хоть одна из улиц шире переулка
+      if (kind === 'lane' && this.sides(a).every(s => s.kind === 'lane')) return null;
+      // петля стоит серединой на перекрёстке
+      for (let start = full - 14, i = 0; i < 4; i++) {
+        cross = arc(from, start, out(4, wide ? l.outer : l.inner), wide ? 0.17 : 0.2, 2.7, 'back');
+        if (!cross) return null;
+        let far = -1e9;
+        for (let j = 0; j < cross.x.length; j++) far = Math.max(far, along(a, cross.x[j] - n.x, cross.z[j] - n.z));
+        if (Math.abs(far - 5) < 0.3) break;
+        start += 5 - far;
+      }
+    } else {
+      const right = turn === 'right',
+        R = right
+          ? clamp(0.9 * (cornerOf(kind, st.kind) + Math.min(a.street.road / 2 - lane, st.road / 2 - L.outer)) - 0.6, 5, 8.5)
+          : clamp(mouth * 0.75 + L.inner - 2.8, 5.4, 10),
+        v = clamp(Math.sqrt(2.25 * R), 3.35, 5),
+        T = R + ((0.75 * wheel(1 / R)) / HAND) * v;
+      cross = arc(from, full - T, out(T, right ? L.outer : L.inner), (right ? -1 : 1) / R, v, turn);
+    }
+    return cross && { turn, cross, lane };
+  }
+  /** Перекрёсток пройден: запомнить, чтобы не кружить. */
+  passed(a: Along, turn: Turn, odo: number) {
+    this.turns.push(turn);
+    if (this.turns.length > 8) this.turns.shift();
+    this.seen.set(nodeOf(a).key, odo);
+    if (this.seen.size > 80) for (const [k, v] of this.seen) if (odo - v > 3500) this.seen.delete(k);
+  }
+  /** Куда хочется, когда игрок не выбрал: в порядке предпочтения. */
+  prefer(a: Along, odo: number): Turn[] {
+    const { r, city, turns } = this;
+    if (odo - this.bearingAt > 900) {
+      this.bearingAt = odo;
+      this.bearing += r.range(-1.1, 1.1);
+    }
+    const w = wayOf(a),
+      n = nodeOf(a),
+      past = turns.filter(t => t !== 'straight'),
+      last = past[past.length - 1],
+      calm = Math.max(0, turns.length - 1 - (last ? turns.lastIndexOf(last) : -1)),
+      score: Partial<Record<Turn, number>> = {};
+    for (const [turn, way, base] of [['straight', w, 1.5], ['left', (w + 1) % 4, 0.62], ['right', (w + 3) % 4, 0.7]] as [Turn, number, number][]) {
+      const st = city.from(n, way);
+      if (!st) continue;
+      let k = base * Math.exp(1.1 * Math.cos(WAYS[way] - this.bearing));
+      if (turn === 'straight') {
+        if (!calm) k *= 1.7;
+        if (calm > 2) k *= Math.pow(0.7, calm - 2);
+        if (WIDE[st.kind] < WIDE[a.street.kind]) k *= 0.5;
+      } else if (last === turn) k *= past[past.length - 2] === turn ? 0.02 : 0.35; // почти круг
+      // дальний конец этой улицы: были там недавно или район надоел
+      const far = way < 2 ? st.b : st.a,
+        was = this.seen.get(far.key);
+      if (was !== undefined && odo - was < 2500) k *= 0.06;
+      if (city.run > 900) {
+        const d = city.district(far.x + (far.x - n.x) * 1.5, far.z + (far.z - n.z) * 1.5);
+        if (d && d !== city.now) k *= 1 + city.run / 500;
+      }
+      score[turn] = k;
+    }
+    const first = r.weigh(score) ?? 'straight';
+    return [first, ...(['straight', 'right', 'left'] as Turn[]).filter(t => t !== first)];
+  }
+}
+/** Проекция на ход улицы у её конца. */
+const along = (a: Along, x: number, z: number) => {
+  const n = nodeOf(a);
+  return (x * (a.street.axis ? n.jx : n.ix) + z * (a.street.axis ? n.jz : n.iz)) * a.dir;
+};
