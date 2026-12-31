@@ -349,7 +349,7 @@ export class Houses {
         if (dist <= far) for (let j = 0; j < c.pts.length; j += 2) q = Math.min(q, Math.hypot(c.pts[j] - x, c.pts[j + 1] - z));
         c.dist = q = dist <= far ? Math.max(dist, q - 8) : dist;
         // свет витрин — только рядом: ламп на весь город не хватит
-        if (!c.lit && q < 150 && c.glow.length) {
+        if (!c.lit && q < 135 && c.glow.length) {
           c.lit = true;
           for (const g of c.glow) {
             const a = ctx.world.lamps.take(c.key);
@@ -363,7 +363,7 @@ export class Houses {
             a.nx = g.nx;
             a.nz = g.nz;
           }
-        } else if (c.lit && q > 175) {
+        } else if (c.lit && q > 160) {
           c.lit = false;
           ctx.world.lamps.drop(c.key);
         }

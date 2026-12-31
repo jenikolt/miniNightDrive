@@ -234,6 +234,7 @@ export function createWorld(ctx: Ctx): Part {
       houses,
       lots,
       seen,
+      budget: BUDGET,
       closest: () => closest,
       stats: () => Object.fromEntries(Object.entries({ ...roads.parts, ...houses.parts }).map(([k, p]) => [k, [p.used, p.misses]])),
     };

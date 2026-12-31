@@ -4,7 +4,7 @@ import type { BaseKind, House, HouseStyle } from '../sim/schema';
 import type { Ctx } from '../core/types';
 import { Pool } from '../core/pool';
 import palette from '../art/palette.json';
-import { box, boxes, front, gable, Kit, lowTank, tinted } from './kit';
+import { airconLo, box, boxes, front, gable, Kit, lowTank, tinted } from './kit';
 export const STYLES: HouseStyle[] = ['brick', 'pencil', 'glass', 'concrete', 'flats', 'tile'];
 export const BASES: BaseKind[] = ['shop', 'konbini', 'bar', 'office', 'lobby', 'house', 'garage', 'hotel', 'blank'];
 /** Парапет — часть коробки: силуэт крыши не меняется, когда вдали гаснет навесное. */
@@ -57,14 +57,17 @@ export class Parts {
       phone = (this.phone = quality.level < 2),
       shell = { aSize: 4, aLook: 4, aFloor: 4 },
       mid = (this.far = phone ? 120 : 230),
-      close = phone ? 26 : 70;
-    this.facade = new Pool(box('xXYZz'), mats.get('facade'), { max: blocks * 85, attrs: shell });
-    this.glass = new Pool(box('xXYZz'), mats.get('facadeGlass'), { max: blocks * 16, attrs: shell });
-    this.back = new Pool(box('xXYZz'), mats.get('facade'), { max: blocks * 60, attrs: shell });
+      close = phone ? 26 : 70,
+      // телефон смотрит только с улицы: крыш сверху не видно, верхних граней нет
+      wall = phone ? 'xXZz' : 'xXYZz';
+    this.facade = new Pool(box(wall), mats.get('facade'), { max: blocks * 85, attrs: shell });
+    this.glass = new Pool(box(wall), mats.get('facadeGlass'), { max: blocks * 16, attrs: shell });
+    this.back = new Pool(box(wall), mats.get('facade'), { max: blocks * 60, attrs: shell });
     this.shop = new Pool(front(), mats.get('shopfront'), { max: blocks * 50, attrs: { aSize: 4, aLook: 4 } });
-    this.trim = tinted(box(), mats.get('concrete'), { max: blocks * 300, range: mid });
-    this.fine = tinted(box(), mats.get('concrete'), { max: blocks * 260, range: phone ? 40 : 130 });
-    this.crown = tinted(box('xXyYZz'), mats.get('concrete'), { max: blocks * 60 });
+    // задней грани не видно никогда, она в стене
+    this.trim = tinted(box('xXyYZ'), mats.get('concrete'), { max: blocks * 300, range: mid });
+    this.fine = tinted(box('xXyYZ'), mats.get('concrete'), { max: blocks * 300, range: phone ? 40 : 130 });
+    this.crown = tinted(box(wall), mats.get('concrete'), { max: blocks * 60 });
     this.pitched = tinted(gable(), mats.get('roofTop'), { max: blocks * 24 });
     for (const [n, p] of Object.entries({
       facade: this.facade,
@@ -109,16 +112,16 @@ export class Parts {
       balconyLo: new Kit(ctx, phone ? 'ledge' : 'balconyLo', { ...far, max: blocks * 90 }, ledge),
       aircon: new Kit(
         ctx,
-        'aircon',
-        { max: blocks * 70, range: phone ? 32 : 90 },
-        { mat: 'plasticCity', geo: () => box().scale(0.8, 0.55, 0.32).translate(0, 0.08, 0.16) },
-        [],
-        phone ? ['plasticCity'] : undefined,
+        phone ? '' : 'aircon',
+        { max: blocks * 70, range: phone ? 60 : 90 },
+        phone
+          ? { mat: 'solid', geo: () => airconLo(ctx) }
+          : { mat: 'plasticCity', geo: () => box().scale(0.8, 0.55, 0.32).translate(0, 0.08, 0.16) },
       ),
-      cornice: new Kit(ctx, 'cornice', { max: blocks * 30, range: phone ? 40 : 140 }, undefined, ['metalPaint']),
-      awning: new Kit(ctx, 'awning', { max: blocks * 30, range: phone ? 45 : 140 }, undefined, ['cloth']),
-      barDoor: new Kit(ctx, 'barDoor', { max: blocks * 14, range: phone ? 30 : 110 }, undefined, ['metalPaint']),
-      shutter: new Kit(ctx, 'shutter', { max: blocks * 24, range: phone ? 30 : 110 }, undefined, ['metalPaint']),
+      cornice: new Kit(ctx, 'cornice', { max: blocks * 30, range: phone ? 60 : 140 }, undefined, ['metalPaint']),
+      awning: new Kit(ctx, 'awning', { max: blocks * 30, range: phone ? 60 : 140 }, undefined, ['cloth']),
+      barDoor: new Kit(ctx, 'barDoor', { max: blocks * 14, range: phone ? 45 : 110 }, undefined, ['metalPaint']),
+      shutter: new Kit(ctx, 'shutter', { max: blocks * 24, range: phone ? 50 : 110 }, undefined, ['metalPaint']),
       canopy: new Kit(ctx, 'hotelCanopy', { max: blocks * 2, range: phone ? 80 : 180 }),
       tank: new Kit(ctx, phone ? '' : 'tank', { max: blocks * 10, range: phone ? -1 : 90 }, { mat: 'metalRust', geo: lowTank }),
       tankLo: new Kit(ctx, 'tankLo', { max: blocks * 10, from: phone ? 0 : 90 + 1e-3 }, { mat: 'metalRust', geo: lowTank }),
@@ -144,7 +147,7 @@ export class Parts {
       bulb: new Kit(
         ctx,
         'alleyBulb',
-        { max: blocks * 12, range: phone ? 70 : 140 },
+        { max: blocks * 20, range: phone ? 70 : 140 },
         { mat: 'glowWarm', geo: () => boxes([[0, 0, 0, 0.16, 0.12, 0.3]]) },
       ),
       konbini: new Kit(ctx, 'konbiniFront', { max: blocks * 3, range: phone ? 110 : 260 }),
@@ -153,12 +156,14 @@ export class Parts {
   }
   /** В луже не видно: не тратим на них отражение. */
   hush() {
-    const { aircon, antenna, tank, tankLo, cornice, bulb } = this.kits;
+    const { aircon, antenna, tank, tankLo, cornice, bulb, barDoor, shutter, billboardLo } = this.kits;
     for (const p of [
       this.fine,
       this.crown,
       ...(this.phone ? [this.back, this.pitched] : []),
       ...[aircon, antenna, tank, tankLo, cornice, bulb].flatMap(k => k.pools),
+      // тёмное на тёмной стене: телефон отражает только светящееся
+      ...(this.phone ? [barDoor, shutter, billboardLo].flatMap(k => k.pools.filter(p => !/glow/.test(p.mesh.name))) : []),
     ])
       p.mesh.userData.noMirror = true;
   }
@@ -197,7 +202,8 @@ export class Parts {
     return this.m;
   }
   bar(p: Pool, own: string, h: House, x: number, y: number, z: number, w: number, hh: number, d: number, k = 1.15) {
-    const c = wallTone(h.style, h.tint, k, this.c);
+    // материал `concrete` сам серый: поднимаем, чтобы тон совпал со стеной
+    const c = wallTone(h.style, h.tint, k * 4, this.c);
     p.add(own, this.at(h, x, y, z, w, hh, d), c.r, c.g, c.b);
   }
   /** Коробка дома или его части от высоты y. */

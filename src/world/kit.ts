@@ -198,6 +198,12 @@ function dye(g: THREE.BufferGeometry, m: THREE.Material, k: number) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 }
+/** Кондиционер телефона: ящик без невидимых граней и тёмный круг вентилятора. */
+export function airconLo(ctx: Ctx) {
+  const m = ctx.mats.get('plasticCity'),
+    fan = new THREE.CircleGeometry(0.19, 10).translate(-0.12, 0.36, 0.345);
+  return mergeGeometries([dye(box('xXyZ').scale(0.8, 0.55, 0.32).translate(0, 0.08, 0.17), m, 1), dye(fan, m, 0.16)])!;
+}
 /** Модель целиком: по запасу на каждый материал; на телефоне — одна сетка и отдельно светящееся. */
 export class Kit {
   pools: Pool[] = [];
@@ -207,7 +213,8 @@ export class Kit {
     ctx: Ctx,
     name: string,
     o: PoolOptions,
-    fallback?: { mat: MatName; geo: () => THREE.BufferGeometry },
+    /** `solid` — общий материал с цветом в вершинах. */
+    fallback?: { mat: MatName | 'solid'; geo: () => THREE.BufferGeometry },
     private tint: MatName[] = [],
     /** Только эти материалы модели. */
     only?: MatName[],
@@ -239,7 +246,7 @@ export class Kit {
           l = bins.get(mat);
         l ? l.push(g) : bins.set(mat, [g]);
       });
-    } else if (fallback) bins.set(ctx.mats.get(fallback.mat), [fallback.geo()]);
+    } else if (fallback) bins.set(fallback.mat === 'solid' ? solid(ctx) : ctx.mats.get(fallback.mat), [fallback.geo()]);
     if (ctx.quality.level < 2 && [...bins.keys()].filter(m => !APART.test(m.name)).length > 1) {
       const lump: THREE.BufferGeometry[] = [];
       for (const [m, l] of bins) {

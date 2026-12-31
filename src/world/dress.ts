@@ -71,6 +71,33 @@ export function dress(p: Parts, b: Block, h: House, own: string, glow: Glow[], r
     for (let i = 0; i < q; i++)
       kits.awning.add(own, p.at(h, -(w - 1) / 2 + ((i + 0.5) * (w - 1)) / q, h0 - 1.62, F + 0.05, (w - 1) / q / 3, 0.7, 1), c);
   }
+  // глухая стена не пустая: цоколь, служебная дверь под лампой, трубы, щиток
+  if (h.base === 'blank' || h.base === 'house') {
+    p.bar(fine, own, h, 0, 0, F + 0.07, w - 0.56, 0.62, 0.1, 0.6);
+    const x = (r() - 0.5) * (w - 3);
+    if (h.base === 'blank') {
+      p.bar(fine, own, h, x, 0.14, F + 0.08, 1.05, 2.12, 0.12, 0.45);
+      p.bar(fine, own, h, x, 2.26, F + 0.09, 1.25, 0.12, 0.2, 0.9);
+      p.bar(fine, own, h, x + (x > 0 ? -1.5 : 1.5), 1.1, F + 0.13, 0.5, 0.7, 0.2, 1.3);
+      p.bar(fine, own, h, x + (x > 0 ? -1.5 : 1.5), 1.8, F + 0.09, 0.07, Math.max(0.5, h0 - 2.2), 0.07, 0.9);
+      if (r() < 0.55) {
+        kits.bulb.add(own, p.at(h, x, 2.55, F + 0.16));
+        glow.push({
+          x: h.x + Math.sin(h.yaw) * (F + 0.4),
+          y: 2.5,
+          z: h.z + Math.cos(h.yaw) * (F + 0.4),
+          nx: Math.sin(h.yaw),
+          nz: Math.cos(h.yaw),
+          hw: 0.2,
+          hh: 0.1,
+          power: 0.45,
+          hex: '#ffa95c',
+        });
+      }
+    }
+  }
+  // водосток по краю фасада
+  if (s !== 'glass' && r() < 0.4) p.bar(fine, own, h, (r() < 0.5 ? -1 : 1) * (w / 2 - 0.4), 0.14, F + 0.21, 0.1, top - 0.6, 0.1, 0.6);
   if (lit && pow > 0.25) {
     const nx = Math.sin(h.yaw),
       nz = Math.cos(h.yaw);
