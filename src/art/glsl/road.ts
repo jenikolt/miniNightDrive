@@ -42,7 +42,7 @@ varying vec4 vR; varying vec2 vS; uniform sampler2D tAsphalt; uniform vec4 uKind
 ${MIRROR}
 float line( float x, float w, float a ) { return smoothstep( w + a, w - a, abs( x ) ); }
 void main() {
-  vec3 toV = cameraPosition - vP; float d = length( toV ); vec3 V = toV / d, N = normalize( vN );
+  vec3 toV = cameraPosition - vP; float d = length( toV ); vec3 V = toV / d, N = normalize( vN + 1e-6 );
   float up = smoothstep( 0.5, 0.9, N.y ), fw = max( fwidth( vP.x ), fwidth( vP.z ) );
   vec4 big = texture2D( tN, gP( vP ) * SC( 22 ) ), mid = texture2D( tN, gP( vP ) * SC( 133 ) + 0.3 );
   vec4 as = texture2D( tAsphalt, gP( vP ) * SC( 563 ) );

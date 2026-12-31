@@ -64,6 +64,8 @@ vec3 headlight( vec3 p, vec3 n ) {
   vec3 v = p - aHLP.xyz; float d = length( v );
   return vec3( 1.0, 0.80, 0.55 ) * aHLP.w * ( beam( v, -0.6 ) + beam( v, 0.6 ) ) * clamp( dot( n, -v / d ) + 0.06, 0.0, 1.0 );
 }
+/* Лист в свете E: чем одноцветнее лампа, тем меньше остаётся зелёного */
+vec3 leafTint( vec3 c, vec3 E ) { float hi = max( E.r, max( E.g, E.b ) ), m = 1.0 - min( E.r, min( E.g, E.b ) ) / max( hi, 1e-4 ); return mix( c, vec3( dot( c, vec3( 0.3, 0.5, 0.2 ) ) ), 0.85 * m ); }
 /* Небо без силуэтов: для дымки и отражений */
 vec3 skyTone( vec3 d ) {
   float h = max( d.y, 0.0 );
@@ -97,12 +99,12 @@ void main() {
   ${
     own ||
     `#ifdef USE_INSTANCING
-    wp = instanceMatrix * wp; { mat3 im = mat3( instanceMatrix ); wn /= vec3( dot( im[ 0 ], im[ 0 ] ), dot( im[ 1 ], im[ 1 ] ), dot( im[ 2 ], im[ 2 ] ) ); wn = im * wn; }
+    wp = instanceMatrix * wp; { mat3 im = mat3( instanceMatrix ); wn /= max( vec3( dot( im[ 0 ], im[ 0 ] ), dot( im[ 1 ], im[ 1 ] ), dot( im[ 2 ], im[ 2 ] ) ), 1e-10 ); wn = im * wn; }
   #endif
   wp = modelMatrix * wp; wn = mat3( modelMatrix ) * wn;`
   }
   ${body}
-  vP = wp.xyz; vN = normalize( wn );
+  vP = wp.xyz; { float l = dot( wn, wn ); vN = l > 1e-12 ? wn * inversesqrt( l ) : vec3( 0.0, 1.0, 0.0 ); } /* у тонких моделей нормаль бывает нулевой: normalize дал бы NaN на полэкрана */
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 /** Начало фрагмента: цвет материала, карта, цвет экземпляра. */

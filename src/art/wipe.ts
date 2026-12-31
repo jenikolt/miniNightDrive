@@ -1,4 +1,4 @@
-// Щётки: сколько секунд назад щётка прошла каждое место дуги. Капля видна, если упала позже.
+// Щётки: сколько секунд назад щётка прошла каждое место дуги — для испарины и свежего следа. Капли стирает drops.ts.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import { glassU } from './materials';
@@ -7,12 +7,12 @@ export class Wipe {
   private age = new Float32Array(N).fill(99);
   private tex: THREE.DataTexture;
   private prev = 0;
-  private flow = 0;
   constructor(private ctx: Ctx) {
     // half float фильтруется на всех телефонах, float — нет
     this.tex = new THREE.DataTexture(new Uint16Array(N), N, 1, THREE.RedFormat, THREE.HalfFloatType);
     this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter;
     glassU.tWipe.value = this.tex;
+    glassU.uGl.value.set(ctx.env.rain, Math.min(1, ctx.env.rain * 3), 0, 0);
   }
   update(dt: number) {
     const w = THREE.MathUtils.clamp(this.ctx.car.wiper, 0, 1),
@@ -26,13 +26,10 @@ export class Wipe {
     }
     this.tex.needsUpdate = true;
     this.prev = w;
-    const { env, car } = this.ctx,
-      s = Math.min(1, car.speed / 16);
-    this.flow += (s * 0.9 - this.flow) * (1 - Math.exp(-0.8 * dt));
-    glassU.uFlow.value.set(0, this.flow, 0);
-    const g = glassU.uGl.value,
+    const { env } = this.ctx,
+      g = glassU.uGl.value,
       want = env.rain * (1 - env.cover);
-    // под крышей и после дождя капли подсыхают не сразу
+    // под крышей и после дождя испарина сходит не сразу
     g.x += (want - g.x) * (1 - Math.exp(-(want > g.x ? 1.2 : 0.06) * dt));
     g.y = Math.min(1, Math.max(env.wet * 0.9, g.x * 3));
   }

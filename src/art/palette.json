@@ -1,21 +1,23 @@
 {
   "note": "Цвета sRGB. Ночь сине-лиловая, лампы натриевые, белое только в вывесках.",
   "mood": {
-    "neon": { "zen": "#0b0c22", "hor": "#2a2348", "glow": "#74405c" },
-    "lanes": { "zen": "#0b0c1d", "hor": "#262644", "glow": "#664a48" },
-    "downtown": { "zen": "#0c0f22", "hor": "#2c3355", "glow": "#80624e" },
-    "plain": { "zen": "#0b0d1e", "hor": "#282a4a", "glow": "#5c4650" }
+    "neon": { "zen": "#0b0a1a", "hor": "#211c30", "glow": "#56384a" },
+    "lanes": { "zen": "#100c14", "hor": "#33262a", "glow": "#74492e" },
+    "downtown": { "zen": "#080e20", "hor": "#1e3152", "glow": "#4e688a" },
+    "plain": { "zen": "#0b0d1a", "hor": "#272a40", "glow": "#5e4c48" },
+    "river": { "zen": "#061220", "hor": "#163848", "glow": "#3a7072" },
+    "park": { "zen": "#060d10", "hor": "#14261f", "glow": "#33483a" }
   },
   "light": { "sodium": "#ffb066", "head": "#ffe0b0", "dial": "#ffb05c", "scale": "#b8e06a" },
   "neon": [
     ["#ff3d7f", "#ffd9e6"], ["#ff3226", "#ffe3c8"], ["#ffa52e", "#fff0c4"], ["#25e0c0", "#d8fff4"],
     ["#4a8dff", "#dcebff"], ["#fff0d8", "#ff5a3a"], ["#c05cff", "#f1dcff"], ["#7dff6a", "#f2ffd8"]
   ],
-  "window": ["#ffb566", "#ffc98a", "#ffe2b8", "#e6f0ff", "#c9f0d8", "#ff9a5c", "#ff7aa0", "#7fa6ff"],
+  "window": ["#ffab58", "#ffc286", "#ffdca8", "#e2eeff", "#bff0d4", "#ff8648", "#ff6e98", "#7fa6ff"],
   "wall": {
-    "brick": ["#6b3a30", "#7d5442"], "pencil": ["#8d8a8a", "#5d6070"], "glass": ["#2a3444", "#3d4450"],
-    "concrete": ["#77746e", "#5c5b60"], "flats": ["#a39682", "#7c7f88"], "tile": ["#8a6a58", "#6f7f80"],
-    "wood": ["#5a4030", "#3f3a36"], "shed": ["#5c6a70", "#70584a"], "deck": ["#8a8a86", "#6c7076"], "slab": ["#a8a092", "#8e9a98"], "deco": ["#a08c6c", "#7a7468"]
+    "brick": ["#6e2c24", "#8a7452"], "pencil": ["#b5afa2", "#3c5860"], "glass": ["#1f2f3e", "#4e4036"],
+    "concrete": ["#8d877b", "#4c525c"], "flats": ["#bda77e", "#6b8778"], "tile": ["#7c3a30", "#5c8678"],
+    "wood": ["#6e4630", "#33403e"], "shed": ["#566f7a", "#8a5a3c"], "deck": ["#8f8c86", "#666c76"], "slab": ["#b9a884", "#7b95a2"], "deco": ["#b79c70", "#6e6a78"]
   },
   "mat": {
     "dash": "#1d1b1e", "dashHard": "#141316", "dashTrim": "#8a8680", "rimLeather": "#191517", "chrome": "#c8c8cc",

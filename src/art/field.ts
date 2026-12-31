@@ -57,7 +57,7 @@ export class Field {
     this.scene.matrixWorldAutoUpdate = false;
   }
   /** Собрать лампы рядом с машиной. Без выделения памяти. */
-  update(dt: number) {
+  update(dt: number, move = true) {
     const { ctx } = this,
       m = ctx.car.matrix.elements,
       f = ART[A.FIELD],
@@ -69,7 +69,8 @@ export class Field {
       cz = out ? cam[14] : m[14] - m[10] * ahead,
       ex = this.eye.set(CABIN.eye[0], CABIN.eye[1], CABIN.eye[2] - 0.4).applyMatrix4(ctx.car.matrix).x,
       { y: ey, z: ez } = this.eye;
-    f.set(Math.round(cx / this.texel) * this.texel, Math.round(cz / this.texel) * this.texel, this.size, 1 / this.size);
+    // карта этого кадра не перерисуется — её место остаётся прежним
+    if (move) f.set(Math.round(cx / this.texel) * this.texel, Math.round(cz / this.texel) * this.texel, this.size, 1 / this.size);
     const half = this.size / 2,
       list = ctx.world.lamps.list,
       { best, who } = this,

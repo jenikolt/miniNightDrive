@@ -11,10 +11,12 @@ import { bakeTexture } from './pass';
 import { NOISE } from './glsl/common';
 import { ASPHALT_BAKE, NOISE_BAKE } from './glsl/road';
 import { Wipe } from './wipe';
+import { Water } from './dropsView';
 export interface Art extends Part {
   field: Field;
   air: ReturnType<typeof createAir>;
   mirror: Mirror;
+  water: Water;
 }
 const made = new WeakMap<Ctx, Art>();
 export const artOf = (ctx: Ctx) => made.get(ctx)!;
@@ -33,6 +35,7 @@ export function createArt(ctx: Ctx): Art {
     air = createAir(ctx, field),
     mirror = new Mirror(ctx),
     wipe = new Wipe(ctx),
+    water = new Water(ctx),
     MOOD = Object.entries(palette.mood).map(([k, v]) => ({ k: k as keyof typeof palette.mood, zen: new THREE.Color(v.zen), hor: new THREE.Color(v.hor), glow: new THREE.Color(v.glow) })),
     dial = new THREE.Color(palette.light.dial),
     scale = new THREE.Color(palette.light.scale),
@@ -43,7 +46,9 @@ export function createArt(ctx: Ctx): Art {
         y = 0,
         z = 0;
       for (const m of MOOD) {
-        const w = ctx.env.mood[m.k];
+        const { mood, river, park } = ctx.env,
+          // вода и парк ложатся поверх района: у них свой воздух
+          w = m.k === 'river' ? river : m.k === 'park' ? park : mood[m.k] * (1 - Math.min(1, river + park));
         x += m[key].r * w;
         y += m[key].g * w;
         z += m[key].b * w;
@@ -56,6 +61,7 @@ export function createArt(ctx: Ctx): Art {
     field,
     air,
     mirror,
+    water,
     update(dt, t) {
       const { env, car, origin, quality, camera } = ctx,
         m = car.matrix;
@@ -79,6 +85,7 @@ export function createArt(ctx: Ctx): Art {
       ART[A.EYE].set(e[12], e[13], e[14], env.outside);
       ART[A.ORG].set(((origin.x % 1024) + 1024) % 1024, ((origin.z % 1024) + 1024) % 1024, 0, 0);
       wipe.update(dt);
+      water.update(dt);
     },
   };
   made.set(ctx, art);

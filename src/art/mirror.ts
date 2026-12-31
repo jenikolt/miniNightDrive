@@ -125,8 +125,8 @@ export class Mirror {
     T.mirror.value = T.streak.value = null;
     r.setRenderTarget(this.rt);
     r.render(ctx.scene, cam);
-    // зеркало заднего вида: видно маленьким, хватает каждого третьего кадра
-    if (ctx.env.outside < 0.5 && this.n % (ctx.quality.level > 1 ? 3 : 4) === 1) {
+    // зеркало заднего вида: видно маленьким, хватает каждого третьего кадра (телефон — каждого четвёртого: он зовёт отражение через кадр)
+    if (ctx.env.outside < 0.5 && this.n % (ctx.quality.level > 1 ? 3 : 2) === 1) {
       const b = this.back,
         m = b.matrixWorld;
       m.makeRotationY(Math.PI - 0.02).setPosition(0, 1.32, 1.9).premultiply(ctx.car.matrix);

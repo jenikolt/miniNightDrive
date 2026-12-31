@@ -21,7 +21,7 @@ export function createPost(ctx: Ctx): Post | null {
     city = rt({ depthBuffer: true, samples }),
     frame = rt({ depthBuffer: true, samples }),
     soft = rt({ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }),
-    chain: RT[] = Array.from({ length: lv > 1 ? 5 : 3 }, () => rt()),
+    chain: RT[] = Array.from({ length: lv > 1 ? 5 : 2 }, () => rt()),
     ups: RT[] = chain.slice(1).map(() => rt()),
     chroma = lv > 1 ? [rt(SIGNED), rt(SIGNED)] : null,
     px = () => ({ value: new THREE.Vector2() });
@@ -52,6 +52,7 @@ export function createPost(ctx: Ctx): Post | null {
     PANES.push([s * (g.half[0] + 0.08), g.top[1] + 0.03, g.top[2]], [s * (g.half[1] + 0.06), g.bottom[1] - 0.05, g.bottom[2]]);
     for (const z of [-0.95, 0.35, 1.1]) PANES.push([s * 0.8, 1.38, z], [s * 0.8, 0.9, z]);
   }
+  const last = { n: 0, x: 1e9, z: 0, ox: 0, oz: 0, inside: true };
   let time = 0,
     slipAt = 140,
     slip = 0;
@@ -96,7 +97,11 @@ export function createPost(ctx: Ctx): Post | null {
       frame.setSize(w, h);
       const s = lv > 1 ? 2 : 3;
       soft.setSize(Math.ceil(w / s), Math.ceil(h / s));
-      chain.forEach((c, i) => c.setSize(Math.max(2, Math.ceil(w / (4 << i))), Math.max(2, Math.ceil(h / (4 << i)))));
+      // телефон: две ступени через три вместо трёх через две — на два прохода меньше
+      chain.forEach((c, i) => {
+        const k = lv > 1 ? 4 << i : 4 * 3 ** i;
+        c.setSize(Math.max(2, Math.ceil(w / k)), Math.max(2, Math.ceil(h / k)));
+      });
       ups.forEach((c, i) => c.setSize(chain[i].width, chain[i].height));
       chroma?.forEach(c => c.setSize(Math.max(8, Math.ceil(w / 4)), Math.max(8, Math.ceil(h / 2))));
       art.mirror.resize(w, h);
@@ -108,10 +113,20 @@ export function createPost(ctx: Ctx): Post | null {
       const inside = ctx.env.outside < 0.5,
         P = ART[A.PASS];
       P.w = 0;
-      art.field.update(dt);
+      // телефон: кадр — отражение, кадр — карта света. Обе помнят свои матрицы, поэтому старая картинка ложится на место; после скачка камеры или сдвига мира обновляем обе
+      const e = ctx.camera.matrixWorld.elements,
+        jump = lv > 1 || Math.abs(e[12] - last.x) + Math.abs(e[14] - last.z) > 3 || ctx.origin.x !== last.ox || ctx.origin.z !== last.oz || inside !== last.inside,
+        odd = (last.n++ & 1) === 1;
+      last.x = e[12];
+      last.z = e[14];
+      last.ox = ctx.origin.x;
+      last.oz = ctx.origin.z;
+      last.inside = inside;
+      art.field.update(dt, jump || odd);
       art.air.update(dt);
-      art.field.render();
-      art.mirror.render(size);
+      if (jump || odd) art.field.render();
+      if (inside) art.water.render();
+      if (jump || !odd) art.mirror.render(size);
       const b = inside ? window0() : box.set(0, 0, size.w, size.h);
       city.scissorTest = inside;
       city.scissor.copy(b);

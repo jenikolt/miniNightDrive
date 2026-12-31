@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Ctx, MatName, Part } from '../core/types';
 import { CABIN } from '../core/layout';
+import { BLADE, REACH, WIPERS, gToUv, glassPoint, wiperAngle } from '../art/wipeArc';
 import { damp } from '../core/anim';
 import { KEY_TURN, MIRROR, at3, controls, dial, gate, stickTilt, tapeAt } from './controls';
 import { DEG, vec } from './maths';
@@ -10,10 +11,7 @@ import { weld } from './weld';
 /** Половина периода поворотника, с. */
 const TICK = 0.34,
   /** Шкалы щитка — рисунок художника: 0 вверх, + против часовой. */
-  DIAL = { from: 130 * DEG, to: -130 * DEG, small: 50 * DEG, kmh: 180, rev: 6500 / 7000 },
-  /** Щётка: угол покоя и ход; угол линейно зависит от car.wiper. */
-  REST = 0,
-  SWEEP = 95 * DEG;
+  DIAL = { from: 130 * DEG, to: -130 * DEG, small: 50 * DEG, kmh: 180, rev: 6500 / 7000 };
 interface Node {
   o: THREE.Object3D;
   q: THREE.Quaternion;
@@ -58,17 +56,39 @@ export function createCar(ctx: Ctx): Part {
   put('mirror', CABIN.mirror.at, ['body', 'glass']);
   const dials = put('dials', CABIN.dials, ['speedNeedle', 'revNeedle', 'fuelNeedle', 'tempNeedle', 'arrowLeft', 'arrowRight', 'brakeLamp']),
     stereo = put('stereo', CABIN.stereo.at, ['volume', 'tune', 'door', 'cassette', 'scaleNeedle']),
-    // оси поводков: точки WIPER_AT из tools/blender/a_31_glass.py
-    blades = [
-      put('wiperBlade', [0.082, 0.961, -1.013], ['arm'], cabin, 'blade0'),
-      put('wiperBlade', [-0.534, 0.955, -0.962], ['arm'], cabin, 'blade1'),
-    ];
-  // стекло выгнуто: у каждой щётки свой наклон, чтобы она шла в 2–25 мм снаружи и не заходила в салон
-  blades.forEach((b, i) => {
-    if (!b) return;
-    b.rotation.set(-0.03, i ? 0.16 : -0.08, 0, 'YXZ');
-    b.position.addScaledVector(vec(0, 0.868, -0.5), i ? 0.005 : 0.003);
-  });
+    // оси, длина и ход — src/art/wipeArc.ts: по ним же шейдер и капли знают, где протёрто
+    blades = WIPERS.map((_, i) => put('wiperBlade', undefined, ['arm'], cabin, 'blade' + i)),
+    ends = [vec(), vec()],
+    side = [vec(), vec(), vec()],
+    face = new THREE.Matrix4(),
+    uv = { u: 0, v: 0 };
+  /** Поставить щётку: оба конца резинки лежат на выгнутом стекле, поэтому на любом угле она не заходит в салон и не отрывается. */
+  const lay = (i: number, phase: number) => {
+    const n = nodes.get(`blade${i}.arm`),
+      W = WIPERS[i],
+      a = wiperAngle(i, phase),
+      [X, Y, Z] = side;
+    if (!n) return;
+    ends.forEach((p, k) => {
+      const l = k ? REACH : BLADE.from;
+      gToUv(W.x + l * Math.cos(a), W.y + l * Math.sin(a), uv);
+      glassPoint(uv.u, uv.v, p);
+    });
+    X.subVectors(ends[1], ends[0]).normalize();
+    // нормаль стекла в середине резинки, наружу
+    const m = (BLADE.from + REACH) / 2,
+      gx = W.x + m * Math.cos(a),
+      gy = W.y + m * Math.sin(a),
+      at = (dx: number, dy: number, o: THREE.Vector3) => glassPoint(gToUv(gx + dx, gy + dy, uv).u, uv.v, o);
+    at(0.01, 0, Y).sub(at(-0.01, 0, Z));
+    p.copy(Y);
+    at(0, 0.01, Y).sub(at(0, -0.01, Z));
+    Z.crossVectors(p, Y); // в салон: вправо × вверх по стеклу
+    Z.addScaledVector(X, -Z.dot(X)).normalize();
+    Y.crossVectors(Z, X);
+    n.o.quaternion.setFromRotationMatrix(face.makeBasis(X, Y, Z));
+    n.o.position.copy(ends[0]).addScaledVector(X, -BLADE.from).addScaledVector(Z, -0.0022);
+  };
   for (const g of ['glassFront', 'glassLeft', 'glassRight']) put(g);
   /** Лампа щитка: своя яркость у своей копии материала. */
   const lamp = (root: THREE.Object3D | null | undefined, name: MatName) => {
@@ -214,9 +234,8 @@ export function createCar(ctx: Ctx): Part {
         car.wiper = wipe.t < full ? 0.5 - 0.5 * Math.cos((wipe.t / full) * Math.PI * 2) : 0;
       } else car.wiper = 0;
       car.wipers = run || !wipe.rest;
-      const a = REST + car.wiper * SWEEP;
-      turn('blade0.arm', 0, 0, a);
-      turn('blade1.arm', 0, 0, a);
+      lay(0, car.wiper);
+      lay(1, car.wiper);
       // снаружи свои щётки у кузова
       for (const b of blades) b?.scale.setScalar(out ? 1e-4 : 1);
       if (body) {

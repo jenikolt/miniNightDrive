@@ -61,4 +61,11 @@ def sheet_eye(path, names):
         L = [((-1.6, 2.2, -2.2), (1, .75, .5), 90, .8), ((1.8, 1.6, -1.6), (.8, .5, 1), 45, .8), ((0, 1.3, .7), (.9, .92, 1), 5, .7)]
         shot(f'{path}-{yaw:g}.png', e, e + d, fov, tuple(map(int, arg('size', '1280,720').split(','))), L, (.17, .16, .26))
 SHEETS['eye'] = sheet_eye
-WIPER_AT = [wind(.12, -.035) + (0, -.004, -.012), wind(-.78, -.035) + (0, -.004, -.012)]
+def glass_g(x, y):
+    """Точка стекла по координатам g (м): x от середины, y вверх по стеклу от нижнего края. Копия gToUv из src/art/wipeArc.ts."""
+    ln = float(np.linalg.norm(GT - GB)); v = y / ln
+    for _ in range(5):
+        u = x / (HB + (HT - HB) * min(1., max(0., v))); q = min(1.3, abs(u)); lo, hi = .069 * q * q, ln + .034 * q * q
+        v = (y - lo) / (hi - lo)
+    return wind(u, v)
+WIPER_AT = [glass_g(-.656, .030), glass_g(-.093, -.013)]                                             # оси щёток: WIPERS из src/art/wipeArc.ts
