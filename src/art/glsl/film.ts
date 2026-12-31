@@ -42,9 +42,9 @@ void main() {
     #else
       vec2 q = ( YIQ * a ).yz; vec3 lo = grade( textureLod( tChroma, u - vec2( 0.0045, 0.0 ), 0.0 ).rgb ) + grade( textureLod( tChroma, u - vec2( 0.0125, 0.0 ), 0.0 ).rgb ); vec2 qc = ( YIQ * lo ).yz * 0.5;
     #endif
-    q = mix( q, qc * 1.24, min( k * 1.35, 0.95 ) );
-    /* в тёмном цвета почти нет: иначе вокруг рук красная кайма */
-    q *= min( 1.0, ( max( y, 0.0 ) * 1.15 + 0.012 ) / ( length( q ) + 1e-4 ) );
+    /* цвет растекается, но на тёмное и серое почти не ложится: иначе вокруг рук красная кайма */
+    float lim = length( q ) * 1.5 + 0.35 * max( y, 0.0 ) + 0.01; qc *= 1.24; qc *= min( 1.0, lim / ( length( qc ) + 1e-4 ) );
+    q = mix( q, qc, min( k * 1.35, 0.95 ) );
     /* шум: длинные чёрточки вдоль строки, в тенях сильнее; цвет шумит крупными пятнами */
     vec2 g = vec2( floor( u.x * 210.0 + h11( ln + fr ) * 9.0 ), ln ); float n = h21( g + fr * 17.0 ) + h21( vec2( floor( u.x * 640.0 ), ln ) + fr * 31.0 ) - 1.0; y += n * 0.040 * k * ( 1.15 - y );
     q += ( h22( vec2( floor( u.x * 60.0 ), floor( ln / 3.0 ) ) + fr * 7.0 ) - 0.5 ) * 0.028 * k;

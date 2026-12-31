@@ -32,9 +32,10 @@ vec3 windows( vec3 p, vec3 n ) {
 }
 /* Приборы и шкала магнитолы светят к водителю */
 vec3 panelLight( vec3 p, vec3 n, vec3 c, vec3 col, float r, float w ) { vec3 l = c - p; float r2 = dot( l, l ), i = inversesqrt( r2 + 1e-5 ); l *= i; return col * max( ( dot( n, l ) + w ) / ( 1.0 + w ), 0.0 ) * smoothstep( -0.15, 0.7, -l.z ) * r / ( r + r2 ); }
+const vec3 SHIFTC = vec3( ${f(CABIN.shifter.pivot[0])}, ${f(CABIN.shifter.pivot[1] + 0.17)}, ${f(CABIN.shifter.pivot[2] + 0.03)} ), CONS = SHIFTC + vec3( 0.16, 0.30, -0.16 );
 const vec3 DIALC = vec3( ${f(CABIN.dials[0])}, ${f(CABIN.dials[1])}, ${f(CABIN.dials[2])} ), SCALEC = vec3( ${f(CABIN.stereo.at[0])}, ${f(CABIN.stereo.at[1])}, ${f(CABIN.stereo.at[2] + 0.02)} );`;
 export const CABIN_VERT = vert(/* glsl */ `varying vec3 vNO;`, /* glsl */ `vNO = normal;`);
-/** uKind.x — рисунок: 0 пластик, 1 кожа руля, 2 ткань сиденья, 3 потолок, 4 кожа рук, 5 рукав, 6 металл, 7 краска, 8 светится, 9 бумага, 10 ковёр. y — блеск, z — сила рисунка, w — свечение. */
+/** uKind.x — рисунок: 0 пластик, 1 кожа руля, 2 ткань сиденья, 3 потолок, 4 кожа рук, 5 рукав, 6 металл, 7 краска, 8 светится, 9 бумага, 10 ковёр, 11 джинсы. y — блеск, z — сила рисунка, w — свечение. */
 export const CABIN_FRAG = /* glsl */ `${FRAG_HEAD}
 varying vec3 vNO; uniform vec4 uKind; uniform sampler2D tCity, tSkin, tSkinA; uniform vec4 uSkin; uniform mat4 projectionMatrix;
 ${CABIN_LIGHT}
@@ -54,6 +55,12 @@ void main() {
   if ( kind == 0.0 || kind == 1.0 ) { float s = kind == 1.0 ? 5.5 : 4.2, k = 1.0 / ( 1.0 + px * s * 700.0 ); vec4 g = texture2D( tN, u * s ), g2 = texture2D( tN, u * s * 2.7 + 0.3 ); b = ( vec2( g.b, g2.b ) - 0.5 ) * uKind.z * k; alb *= 1.0 + ( g.b - 0.5 ) * uKind.z * k; rough = clamp( rough + ( texture2D( tN, u * 1.7 ).r - 0.5 ) * 0.22, 0.1, 1.0 ); }
   else if ( kind == 2.0 || kind == 5.0 ) { /* ткань: саржа и ворс */
     float s = kind == 2.0 ? 2000.0 : 3000.0, k = smoothstep( 1.4, 0.3, px * s ); float w = sin( ( u.x + u.y ) * s ) * 0.5 + sin( ( u.x - u.y ) * s * 0.5 ) * 0.25; vec4 g = texture2D( tN, u * 3.1 ); alb *= ( 0.82 + 0.36 * g.r ) * ( 1.0 + w * 0.35 * k ); b = vec2( w, g.b - 0.5 ) * uKind.z * vec2( k, 1.0 ); }
+  else if ( kind == 11.0 ) { /* джинсы: косая нить с белёсой основой, потёртости */
+    vec4 g = texture2D( tN, u * 2.3 ), g2 = texture2D( tN, u * vec2( 60.0, 9.0 ) ); alb = mix( alb, vec3( 0.13, 0.18, 0.28 ), 0.20 * smoothstep( 0.45, 0.75, g.r ) + 0.12 * g2.b );
+    #if LEVEL > 2
+      float s = 2600.0, k = smoothstep( 2.2, 0.5, px * s ), w = sin( ( u.x + u.y * 0.55 ) * s ); alb *= 1.0 + 0.30 * w * k; b = vec2( w * k, g2.b - 0.5 ) * uKind.z * 0.7;
+    #endif
+    kind = 5.0; }
   else if ( kind == 3.0 || kind == 10.0 ) { vec4 g = texture2D( tN, u * 9.0 ); alb *= 0.8 + 0.4 * g.b; b = ( g.bg - 0.5 ) * uKind.z / ( 1.0 + px * 900.0 ); }
   else if ( kind == 4.0 ) { /* кожа: поры, пятна крови под кожей */
     vec4 g = texture2D( tN, u * 11.0 ), g2 = texture2D( tN, u * 4.0 + 0.4 ); float k = 1.0 / ( 1.0 + px * 2600.0 ); b = ( vec2( g.b, texture2D( tN, u.yx * 11.0 + 0.2 ).b ) - 0.5 ) * 0.34 * uKind.z * k; alb *= mix( vec3( 1.0 ), vec3( 1.06, 0.88, 0.84 ), smoothstep( 0.35, 0.75, g2.r ) ) * ( 0.94 + 0.12 * g2.g ); rough = clamp( rough + ( g.b - 0.5 ) * 0.25 * k, 0.2, 0.9 );
@@ -75,7 +82,7 @@ void main() {
   vec3 wr = kind == 4.0 ? vec3( 0.34, 0.20, 0.15 ) : kind == 5.0 || kind == 2.0 ? vec3( 0.22 ) : vec3( 0.04 );
   for ( int i = 0; i < ${CABIN_LAMPS}; i ++ ) {
     vec3 e = uLC[ i ].rgb; if ( uLC[ i ].w < 0.003 ) continue;
-    vec3 l = normalize( uLP[ i ].xyz - vP ); float nl = dot( N, l ); float v = passOut( vP + N * 0.004, l, uLP[ i ].w ); if ( v < 0.002 ) continue; e *= v;
+    vec3 l = normalize( uLP[ i ].xyz - vP ); float nl = dot( N, l ); if ( nl < - wr.x && kind != 4.0 ) continue; float v = passOut( vP + N * 0.004, l, uLP[ i ].w ); if ( v < 0.002 ) continue; e *= v;
     dif += e * max( ( nl + wr ) / ( 1.0 + wr ), 0.0 );
     if ( nl > 0.0 ) { vec3 h = normalize( l + V ); spec += e * ggx( max( dot( N, h ), 0.0 ), al + 0.02 ) * nl * ( F0 + ( 1.0 - F0 ) * pow( 1.0 - max( dot( V, h ), 0.0 ), 5.0 ) ) * 0.5; }
     thru += e * pow( clamp( dot( V, -l ), 0.0, 1.0 ), 3.0 );
@@ -84,7 +91,11 @@ void main() {
   /* приборы: снизу-спереди, янтарь; шкала — слабее */
   vec3 pd = panelLight( vP, N, DIALC, aDIAL, 0.030, wr.x ), ps = panelLight( vP, N, SCALEC, aSCALE, 0.010, wr.x );
   if ( ! out0 ) { dif += pd + ps; vec3 ld = normalize( DIALC - vP ), h = normalize( ld + V ); spec += pd * ggx( max( dot( N, h ), 0.0 ), al + 0.08 ) * 0.03; }
-  c = df * dif * cav * 0.9;
+  /* рычаг: отсвет магнитолы на консоли, чтобы его находил глаз */
+  float con = smoothstep( 0.30, 0.12, distance( vP, SHIFTC ) ); vec3 rim = vec3( 0.0 );
+  if ( con > 0.0 ) { vec3 l = CONS - vP; float r2 = dot( l, l ); l *= inversesqrt( r2 ); vec3 q = ( dot( aDIAL + aSCALE, vec3( 0.33 ) ) * vec3( 0.75, 0.66, 0.58 ) + aDIAL * 0.25 ) * con * 0.05 / ( 0.05 + r2 ), h = normalize( l + V );
+    dif += q * max( ( dot( N, l ) + 0.15 ) / 1.15, 0.0 ) * 0.55; spec += q * ggx( max( dot( N, h ), 0.0 ), al + 0.05 ) * ( F0 + 0.05 ) * 0.7; rim = q * ( alb * 0.6 + F0 * 0.6 + 0.05 ) * pow( 1.0 - NV, 1.6 ); }
+  c = df * dif * cav * 0.9 + rim;
   if ( kind == 4.0 ) c += df * vec3( 1.0, 0.22, 0.10 ) * thru * 0.14 * pow( 1.0 - NV, 1.5 );
   if ( kind == 5.0 || kind == 2.0 || kind == 3.0 ) c += df * dif * pow( 1.0 - NV, 3.0 ) * 0.9;
   vec3 F = F0 + ( 1.0 - F0 ) * pow( 1.0 - NV, 5.0 ) * ( 1.0 - rough * 0.8 );

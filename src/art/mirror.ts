@@ -11,7 +11,7 @@ const ROADL = 1,
   GLOW = /^(sign|shopfront|glow\w+|vendingFace|facade|facadeGlass|halo|sky)$/,
   /** Телефон: только крупное, остальное в мазках не разглядеть. */
   LITE = /^(sign|shopfront|facade|facadeGlass|halo|sky)$/,
-  RICH = /^(sign|shopfront|glow\w+|vendingFace|facade|facadeGlass|halo|sky|metalDark|metalPaint|signFrame|brick|concrete|cloth|carPaint|plasticCity)$/;
+  RICH = /^(sign|shopfront|glow\w+|vendingFace|facade|facadeGlass|halo|sky|signFrame|brick|concrete|cloth|carPaint|plasticCity)$/;
 export class Mirror {
   private rt: THREE.WebGLRenderTarget;
   private s1: THREE.WebGLRenderTarget;
@@ -33,11 +33,11 @@ export class Mirror {
   constructor(private ctx: Ctx) {
     const lv = ctx.quality.level,
       mk = (mips: boolean, depthBuffer = false) =>
-        new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, depthBuffer });
+        new THREE.WebGLRenderTarget(8, 8, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, depthBuffer });
     this.rt = mk(lv > 1, true);
     this.s1 = mk(false);
     this.s2 = mk(true);
-    this.rear = new THREE.WebGLRenderTarget(lv > 1 ? 420 : 200, lv > 1 ? 110 : 52, { type: THREE.HalfFloatType, samples: lv > 1 ? 4 : 0 });
+    this.rear = new THREE.WebGLRenderTarget(lv > 1 ? 420 : 200, lv > 1 ? 110 : 52, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, samples: lv > 1 ? 4 : 0 });
     T.mirror.value = this.rt.texture;
     T.streak.value = this.s2.texture;
     T.rear.value = this.rear.texture;

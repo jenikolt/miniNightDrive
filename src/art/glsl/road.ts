@@ -93,7 +93,7 @@ void main() {
   vec3 Ng = normalize( N + vec3( nn.x, 0.0, nn.y ) * up );
   float NV = clamp( dot( Ng, V ), 0.02, 1.0 );
   alb *= mix( 1.0, 0.55, wet );
-  vec3 c = alb * ( streetLight( vP, Ng, 0.15 ) + headlight( vP, Ng ) * mix( 1.0, 0.7, wet ) + skyTone( vec3( 0.0, 0.4, 0.0 ) ) * 0.5 );
+  vec3 c = alb * ( streetLight( vP, Ng, 0.15 ) + headlight( vP, Ng ) * vec3( 1.0, 0.86, 0.70 ) * mix( 11.0, 15.0, wet ) + skyTone( vec3( 0.0, 0.4, 0.0 ) ) * 0.5 );
   float rough = mix( 0.42, 0.05, pud ), F = 0.055 + 0.945 * pow( 1.0 - NV, 3.7 ) / ( 1.0 + 1.1 * rough ); /* чуть сильнее настоящего: мазки тянутся до машины */
   F *= mix( 0.05, 1.0, wet ) * mix( 0.5, 1.0, up ) * ( uKind.x > 0.5 ? 0.75 : 1.0 ) * ( 1.0 - 0.35 * paint );
   if ( up > 0.01 ) {
@@ -103,6 +103,8 @@ void main() {
     /* зерно мокрого камня ловит огни искрами */
     c += r * smoothstep( 0.62, 0.95, as.z ) * 0.10 * wet * ( 1.0 - pud ) / ( 1.0 + fw * 60.0 );
   }
+  /* тень под своей машиной: лампы сверху, под днищем темно */
+  if ( d < 40.0 ) { vec3 w = vP - aHLP.xyz; vec2 q = abs( vec2( dot( w, vec3( -aHLD.z, 0.0, aHLD.x ) ), dot( w, aHLD ) + 2.1 ) ) - vec2( 0.62, 1.95 ); c *= mix( 0.10, 1.0, smoothstep( -0.10, 0.55, length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 ) ) ); }
   c = fogged( c, vP );
   gl_FragColor = vec4( c, 1.0 );
 }`;

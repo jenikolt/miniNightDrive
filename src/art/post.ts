@@ -14,15 +14,16 @@ export function createPost(ctx: Ctx): Post | null {
   if (!art) return null;
   const { renderer: r, quality: q } = ctx,
     lv = q.level,
-    H = THREE.HalfFloatType,
-    rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(8, 8, { type: H, depthBuffer: false, ...o }),
+    SIGNED = { format: THREE.RGBAFormat, type: THREE.HalfFloatType } as const,
+    // свет без прозрачности: 11-11-10 бит, вдвое легче половинной точности
+    rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(8, 8, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, depthBuffer: false, ...o }),
     samples = lv ? 4 : 0,
     city = rt({ depthBuffer: true, samples }),
     frame = rt({ depthBuffer: true, samples }),
     soft = rt({ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }),
     chain: RT[] = Array.from({ length: lv > 1 ? 5 : 3 }, () => rt()),
     ups: RT[] = chain.slice(1).map(() => rt()),
-    chroma = lv > 1 ? [rt(), rt()] : null,
+    chroma = lv > 1 ? [rt(SIGNED), rt(SIGNED)] : null,
     px = () => ({ value: new THREE.Vector2() });
   T.city.value = soft.texture;
   const copy = new Pass('copy', { tMap: { value: city.texture } }, COPY_FRAG),
@@ -119,8 +120,11 @@ export function createPost(ctx: Ctx): Post | null {
       if (inside) {
         down.u.uFirst.value = 0;
         step(down, city, soft);
-        // салон поверх города
+        // салон поверх города; вне стёкол его закроет сам салон
+        frame.scissorTest = true;
+        frame.scissor.copy(b);
         copy.render(r, frame);
+        frame.scissorTest = false;
         r.autoClear = false;
         r.clear(false, true, false);
         P.w = 1;

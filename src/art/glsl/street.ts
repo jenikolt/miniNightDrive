@@ -86,13 +86,17 @@ void main() {
   if ( on < 0.05 && kind < 2.5 ) dark = 1.0;
   float win = step( dark, 1.5 ) * smoothstep( -a, a, x - o.x ) * smoothstep( -a, a, W - o.y - x ) * smoothstep( -a, a, y - o.z ) * smoothstep( a, -a, y - o.w );
   if ( win > 0.002 ) {
-    vec3 g;
+    vec3 g; float pier = 9.0;
     if ( dark > 0.5 ) { /* роллета */ float w = abs( fract( y / 0.085 ) - 0.5 ); g = mix( vec3( 0.20, 0.21, 0.23 ), vec3( 0.24, 0.20, 0.17 ), h.y ) * ( mix( 0.55 + 0.9 * w, 1.0, clamp( a * 14.0, 0.0, 1.0 ) ) ) * ( 0.7 + 0.5 * texture2D( tN, vQ * 0.17 + h.yz ).g ) * E; }
     else {
       if ( uShops > 0.5 ) { /* снимок лавки стоит за стеклом: при движении сдвигается */
-        float ix = kind < 0.5 ? floor( h.z * 4.99 ) : kind < 1.5 ? 4.0 : kind < 2.5 ? 5.0 : kind < 3.5 ? 7.0 : 6.0; if ( ix == 4.0 && kind < 0.5 ) ix = 7.0;
-        float wt = min( W - 0.2, 5.4 ), n0 = max( 1.0, floor( W / 5.4 + 0.5 ) ); wt = W / n0; vec2 q = vec2( x, y ) + clamp( r.xy / r.z, -1.6, 1.6 ) * vec2( 1.1, 0.7 ); float cu = q.x / wt; vec2 f = vec2( fract( cu ), clamp( q.y / ( H - 0.35 ), 0.02, 0.98 ) ); if ( mod( floor( cu ), 2.0 ) > 0.5 ) f.x = 1.0 - f.x; f.x = clamp( f.x, 0.01, 0.99 );
-        vec3 al = textureGrad( tShops, ( vec2( mod( ix, 4.0 ), 1.0 - floor( ix / 4.0 ) ) + f ) / vec2( 4.0, 2.0 ), vec2( a * 0.25 / wt, 0.0 ), vec2( 0.0, a * 0.5 / H ) ).rgb; g = al * al * mix( vec3( 1.0 ), lamp, 0.35 ) * ( aPASS.x > 0.5 ? 2.6 : 1.5 );
+        float ow = W - o.x - o.y, wt = ow / max( 1.0, floor( ow / 4.6 + 0.5 ) ), bx = ( x - o.x ) / wt, bay = floor( bx ), odd = mod( bay, 2.0 ), oh = o.w - o.z;
+        /* широкая витрина — несколько отделов через столб, у каждого свой снимок или свой кусок снимка; ничего не отражается и не повторяется встык */
+        float ix = kind < 0.5 ? mod( floor( h.z * 4.99 ) + bay * ( 1.0 + floor( h.x * 2.99 ) ), 5.0 ) : kind < 1.5 ? 4.0 : kind < 2.5 ? 5.0 : kind < 3.5 ? 7.0 : 6.0; if ( ix == 4.0 && kind < 0.5 ) ix = 7.0;
+        float zx = min( 0.80, 0.80 * wt / 3.4 ), zy = clamp( zx * oh / wt * 1.5, 0.55, 0.86 ); float part = kind > 0.5 ? odd : 0.0; /* второй отдел той же лавки — ближе и сбоку */ zx *= 1.0 - 0.36 * part; zy *= 1.0 - 0.36 * part; vec2 pl = clamp( r.xy / r.z, -1.6, 1.6 ) * ( 1.0 - vec2( zx, zy ) ) * vec2( 0.26, 0.28 ) * ( 1.0 - 0.6 * part );
+        vec2 f = clamp( vec2( 0.5 - part * ( h.y < 0.5 ? 0.19 : -0.19 ) + ( bx - bay - 0.5 ) * zx, 0.5 + ( ( y - o.z ) / oh - 0.5 ) * zy ) + pl, 0.012, 0.988 );
+        pier = min( bx - bay, 1.0 - bx + bay ) * wt;
+        vec3 al = textureGrad( tShops, ( vec2( mod( ix, 4.0 ), 1.0 - floor( ix / 4.0 ) ) + f ) / vec2( 4.0, 2.0 ), vec2( a * 0.25 * zx / wt, 0.0 ), vec2( 0.0, a * 0.5 * zy / oh ) ).rgb; g = al * al * mix( vec3( 1.0 ), lamp, 0.35 ) * ( aPASS.x > 0.5 ? 2.6 : 1.5 );
       } else g = lamp * goods( vec2( x, y ) + r.xy / r.z, s ) * 0.8;
       /* силуэты у стекла: товар на подоконнике, люди внутри */
       vec2 pf = vec2( x - W * 0.5, y ) + r.xy * ( 0.45 / r.z ); float sx = floor( pf.x / 0.7 ), sh = h21( vec2( sx, s ) ), item = step( 0.35, sh ) * smoothstep( 0.03 + a, 0.0, length( max( abs( vec2( fract( pf.x / 0.7 ) * 0.7 - 0.35, pf.y - o.z - 0.02 ) ) - vec2( 0.10 + 0.13 * fract( sh * 7.0 ), 0.25 + 0.75 * fract( sh * 13.0 ) ), 0.0 ) ) - 0.03 ); if ( kind < 0.5 && uShops < 0.5 ) g = mix( g, lamp * ( 0.06 + 0.10 * h23( vec2( sx, s ) ) ), item * 0.9 );
@@ -100,6 +104,7 @@ void main() {
       float NV = max( dot( N, V ), 0.0 ), fr = 0.04 + 0.7 * pow( 1.0 - NV, 4.0 ); vec3 rd = reflect( -V, N ); g = mix( g, skyTone( vec3( rd.x, abs( rd.y ), rd.z ) ) + streetHue( vP.xz + rd.xz * 10.0, 1.5 ) * 0.25, fr );
       float m = abs( mod( x - o.x, mull ) ); m = min( m, mull - m ); m = min( m, min( min( x - o.x, W - o.y - x ), min( y - o.z, o.w - y ) ) ); if ( kind > 1.5 && kind < 2.5 || kind > 4.5 && kind < 5.5 ) m = min( m, abs( mod( y - o.z + 0.2, 0.4 ) - 0.2 ) );
       g = mix( g, vec3( 0.05 ) * E, smoothstep( 0.035 + a, 0.035 - a, m ) / ( 1.0 + a * 8.0 ) );
+      if ( frost < 0.1 ) g = mix( g, wall * E, smoothstep( 0.11 + a, 0.11 - a, pier ) );
     }
     c = mix( c, g, win );
   }
