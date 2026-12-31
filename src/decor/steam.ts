@@ -26,10 +26,12 @@ void main() {
   float n = texture2D( tN, vec2( x * 0.16 / ( 0.5 + y ) + vS, y * 0.30 - t * 0.115 ) ).r, n2 = texture2D( tN, vec2( x * 0.33 + vS * 3.0, y * 0.62 - t * 0.19 ) ).g;
   float a = body * smoothstep( 0.36, 0.72, n * 0.65 + n2 * 0.35 + 0.16 * ( 1.0 - y ) ) * smoothstep( 1.0, 0.35, y ) * smoothstep( 0.0, 0.05, y );
   vec3 V = cameraPosition - vP; float d = length( V );
-  a *= 0.5 * smoothstep( 1.5, 6.0, d ) * ( 1.0 - 0.7 * aCOVER );
+  a *= 0.5 * smoothstep( 3.0, 13.0, d ) * ( 1.0 - 0.7 * aCOVER );
   /* пар белёсый: огни его только подкрашивают, иначе издали похож на костёр */
   vec3 s = streetHue( vP.xz, 3.0 ); s = mix( vec3( dot( s, vec3( 0.3, 0.5, 0.2 ) ) ) * vec3( 0.95, 0.97, 1.08 ), s, 0.3 );
-  vec3 c = s * ( 0.50 - 0.15 * y ) + aGLOW * 0.35 + headlight( vP, V / d ) * 0.35;
+  /* под фонарём яркость растёт корнем, иначе клуб встаёт белым столбом */
+  s /= sqrt( max( max( s.r, max( s.g, s.b ) ) * 2.0, 1.0 ) );
+  vec3 c = s * ( 0.50 - 0.15 * y ) + aGLOW * 0.35 + headlight( vP, V / d ) * 0.15;
   gl_FragColor = vec4( fogged( c, vP ), a );
 }`,
   });
