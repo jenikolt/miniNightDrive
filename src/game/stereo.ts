@@ -16,9 +16,12 @@ export function createStereo(ctx: Ctx, ui: UIRoot) {
       until = performance.now() + 7000;
       ui.hooks.poke();
     },
+    /** Рука бывает занята поворотом: дольше sec игрок не ждёт, звук меняется и без неё. */
+    hand = (what: 'volume' | 'tape', sec: number) => Promise.race([ctx.hands.ask(what), new Promise(r => setTimeout(r, sec * 1000))]),
     volume = (d: number) => async () => {
       hold();
-      await ctx.hands.ask('volume');
+      ui.answer(d < 0 ? 'Делаем тише' : 'Делаем громче');
+      await hand('volume', 1.2);
       const s = ctx.settings;
       s.music = Math.round(Math.min(1, Math.max(0, s.music + d)) * 20) / 20;
       ctx.audio.setVolume('music', s.music);
@@ -31,7 +34,8 @@ export function createStereo(ctx: Ctx, ui: UIRoot) {
       'Другая песня',
       async () => {
         hold();
-        await ctx.hands.ask('tape');
+        ui.answer('Ищем другую песню');
+        await hand('tape', 4);
         ctx.audio.next();
       },
       'key wide',
@@ -48,15 +52,19 @@ export function createStereo(ctx: Ctx, ui: UIRoot) {
       k = innerHeight / (2 * Math.tan((ctx.eye.fov * Math.PI) / 360)) / 0.8;
     return Math.abs(x - cx) < Math.max(28, (w / 2) * k + 14) && Math.abs(y - cy) < Math.max(28, (h / 2) * k + 14);
   };
+  const toggle = () => {
+    box.hidden = !box.hidden;
+    if (!box.hidden) hold();
+  };
+  document.getElementById('bMusic')!.onclick = toggle;
   return {
     tap(x: number, y: number) {
       if (ctx.env.outside > 0.5 || !hit(x, y)) return false;
-      box.hidden = !box.hidden;
-      if (!box.hidden) hold();
+      toggle();
       return true;
     },
     update() {
-      if (!box.hidden && performance.now() > until) box.hidden = true;
+      if (!box.hidden && (performance.now() > until || ctx.env.outside > 0.5)) box.hidden = true;
     },
   };
 }

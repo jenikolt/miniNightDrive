@@ -10,11 +10,12 @@ export interface UIRoot extends UI {
   started: boolean;
   loading(k: number): void;
   ready(): void;
-  panel(o: { title: string; body: HTMLElement; wide?: boolean; onClose?: () => void }): Panel;
+  /** foot — кнопки под прокруткой: всегда на виду. */
+  panel(o: { title: string; body: HTMLElement; wide?: boolean; foot?: HTMLElement; onClose?: () => void }): Panel;
   /** Затемнение на смену места. */
   fade(on: boolean, sec?: number): Promise<void>;
-  /** Показать строку ответа на просьбу игрока. */
-  answer(): void;
+  /** Показать строку ответа на просьбу игрока; text — свои слова вместо состояния машины. */
+  answer(text?: string): void;
   /** Раз в кадр: кнопки и строка по состоянию машины. Меняет страницу, только если что-то изменилось. */
   sync(): void;
   hooks: InputHooks;
@@ -37,6 +38,7 @@ export function createUI(ctx: Ctx): UIRoot {
   body.classList.toggle('touch', touch);
   let shownAt = 0,
     answerAt = -1e9,
+    said = '',
     lastText = '',
     lastKey = '',
     wake: any = null;
@@ -88,6 +90,10 @@ export function createUI(ctx: Ctx): UIRoot {
       head.append(el('h2', '', o.title), x);
       inner.append(o.body);
       root.append(head, inner);
+      if (o.foot) {
+        o.foot.classList.add('foot');
+        root.append(o.foot);
+      }
       root.setAttribute('role', 'dialog');
       root.setAttribute('aria-label', o.title);
       wrap.append(root);
@@ -117,7 +123,8 @@ export function createUI(ctx: Ctx): UIRoot {
       f.style.opacity = on ? '1' : '0';
       return new Promise(ok => setTimeout(ok, sec * 1000));
     },
-    answer() {
+    answer(text = '') {
+      said = text;
       answerAt = performance.now();
       ui.hooks.poke();
     },
@@ -127,7 +134,9 @@ export function createUI(ctx: Ctx): UIRoot {
         c = ctx.car;
       if (now - shownAt > SHOW * 1000 && (c.mode !== 'parked' || ctx.env.outside > 0.5) && !stack.length) body.classList.add('quiet');
       const text =
-        c.mode === 'stopping'
+        said && now - answerAt < 3500
+          ? said
+          : c.mode === 'stopping'
           ? 'Ищем, где встать'
           : c.mode === 'parked'
             ? now - answerAt < 5000
@@ -150,6 +159,7 @@ export function createUI(ctx: Ctx): UIRoot {
         const run = c.mode === 'drive' || c.mode === 'starting';
         $('bStop').textContent = run ? 'Остановиться' : c.mode === 'stopping' ? 'Ехать дальше' : 'Поехали';
         $('bOut').hidden = c.mode !== 'parked';
+        $('bMusic').hidden = out;
         $('bOut').textContent = out ? 'Сесть в машину' : 'Выйти';
         for (const b of document.querySelectorAll<HTMLElement>('[data-turn]')) b.setAttribute('aria-pressed', String(b.dataset.turn === c.wish));
       }

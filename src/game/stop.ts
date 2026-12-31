@@ -11,7 +11,7 @@ type Shot = { eye: THREE.Vector3; at: THREE.Vector3; fov: number };
 /** Сколько места нужно камере рядом с предметом, м; чего нет в списке, то низкое и не мешает. */
 const ROOM: Partial<Record<string, number>> = { tree: 1.1, car: 2.7, vending: 1, phone: 1, pole: 0.6, lamp: 0.6, signal: 0.6, booth: 2, pump: 5.5, board: 3.5, fence: 1.2, planter: 0.8, bike: 0.9, crates: 0.8 },
   /** Через что не видно машину, если стоит на луче взгляда: полуширина, м. */
-  WIDE: Partial<Record<string, number>> = { tree: 0.35, car: 1.1, vending: 0.6, phone: 0.6, booth: 1.5, board: 1.5, pole: 0.2, lamp: 0.15 };
+  WIDE: Partial<Record<string, number>> = { tree: 0.35, car: 1.1, vending: 0.6, phone: 0.6, booth: 1.5, board: 1.5, pole: 0.35, lamp: 0.35, signal: 0.35 };
 export function createStop(ctx: Ctx, rig: Rig, ui: UIRoot) {
   const { car, env, audio, origin } = ctx;
   let busy = false,
@@ -45,6 +45,8 @@ export function createStop(ctx: Ctx, rig: Rig, ui: UIRoot) {
         if (Math.abs(u) < h.w / 2 + 0.7 && Math.abs(v) < h.d / 2 + 0.7) bad += 10;
         // вплотную к стене она съедает полкадра
         else if (Math.abs(u) < h.w / 2 + 1.7 && Math.abs(v) < h.d / 2 + 1.7) bad += 1.5;
+        // под козырьком и вывеской соседней лавки
+        else if (Math.abs(u) < h.w / 2 + 1 && v > 0 && v < h.d / 2 + 3.2) bad += 0.8;
       }
       for (const p of b.props) {
         const X = p.x - ex,
@@ -53,7 +55,7 @@ export function createStop(ctx: Ctx, rig: Rig, ui: UIRoot) {
         if (far > 45) continue;
         if (far < (ROOM[p.kind] ?? 0)) bad += 4;
         const k = (X * dx + Z * dz) / (len * len);
-        if (k > 0.05 && k < 0.85 && Math.abs(X * dz - Z * dx) / len < (WIDE[p.kind] ?? 0)) bad += p.kind === 'car' ? 3 : 1;
+        if (k > 0.05 && k < 0.85 && Math.abs(X * dz - Z * dx) / len < (WIDE[p.kind] ?? 0)) bad += p.kind === 'car' ? 3 : 2;
       }
     }
     return bad;

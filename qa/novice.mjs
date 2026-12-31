@@ -56,7 +56,22 @@ async function run([name, opts, side]) {
   const t0 = Date.now();
   check('видно, как начать', !!(await press(/^Поехали$/)));
   await p.waitForTimeout(700);
-  if ((await seen()).some(q => q.text === 'Закрыть')) check('подсказка закрывается кнопкой «Поехали»', !!(await press(/^Поехали$/)));
+  if ((await seen()).some(q => q.text === 'Закрыть')) {
+    await p.screenshot({ path: `qa/shots/novice-${name}-help.png` });
+    // ни одна строка подсказки не лежит под кнопкой
+    const under = await p.evaluate(() => {
+      const f = document.querySelector('.foot').getBoundingClientRect(),
+        w = document.querySelector('.panel .inner').getBoundingClientRect();
+      return [...document.querySelectorAll('.help dt, .help dd')].filter(e => {
+        const r = e.getBoundingClientRect(),
+          top = Math.max(r.top, w.top),
+          low = Math.min(r.bottom, w.bottom);
+        return low > top && top < f.bottom && low > f.top && r.left < f.right && r.right > f.left;
+      }).length;
+    });
+    check('подсказку ничто не закрывает', !under, under ? `закрыто строк: ${under}` : '');
+    check('подсказка закрывается кнопкой «Поехали»', !!(await press(/^Поехали$/)));
+  }
   await until('c.speed > 4', 20);
   const btn = await press(new RegExp(word));
   check('нашёл кнопку поворота', !!btn, btn ? `«${btn.text}», ${Math.round(btn.size)} px, через ${((Date.now() - t0) / 1000).toFixed(0)} с` : '');
@@ -69,6 +84,18 @@ async function run([name, opts, side]) {
   const yaw = await car('c.yaw'),
     turned = await until(`Math.abs(c.yaw - ${yaw}) > 1.1 ? c.yaw - ${yaw} : 0`, 25);
   check('машина повернула туда', !!turned && Math.sign(turned.v) === -side, turned ? `на ${((Math.abs(turned.v) * 180) / Math.PI).toFixed(0)}° ${turned.v > 0 ? 'налево' : 'направо'}` : '');
+  // музыка: кнопка, ответ сразу, звук не позже чем через 3 с, даже если рука занята
+  check('нашёл музыку', !!(await press(/^Магнитола$/)));
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `qa/shots/novice-${name}-music.png` });
+  const loud = await p.evaluate(() => __drive.ctx.settings.music);
+  check('нажал «Тише»', !!(await press(/^Тише$/)));
+  await p.waitForTimeout(250);
+  check('ответ сразу', (await p.textContent('#answer')) === 'Делаем тише');
+  const t1 = Date.now();
+  let quiet = false;
+  while (!quiet && Date.now() - t1 < 3000) quiet = await p.evaluate(v => __drive.ctx.settings.music < v, loud);
+  check('стало тише', quiet, `через ${((Date.now() - t1) / 1000 + 0.25).toFixed(1)} с`);
   check('нашёл, как остановиться', !!(await press(/^Остановиться$/)));
   const stop = await until("c.mode === 'parked'", 20);
   check('встали', !!stop, stop ? stop.sec.toFixed(1) + ' с' : '');
@@ -90,6 +117,7 @@ for (const o of await Promise.all(
   [
     ['pc', { viewport: { width: 1280, height: 720 } }, -1],
     ['phone', { viewport: { width: 390, height: 844 }, ...touch }, 1],
+    ['land', { viewport: { width: 844, height: 390 }, ...touch }, -1],
   ].map(run),
 ))
   console.log(o.join('\n'));
