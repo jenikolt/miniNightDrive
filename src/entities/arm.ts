@@ -14,6 +14,8 @@ export interface Anchor {
   pose: Pose;
   /** Куда смотрит локоть; нет — вниз и в сторону. */
   pole?: V;
+  /** Куда подаётся плечо за далёкой точкой; нет — само, по расстоянию. */
+  shoulder?: V;
   /** Обод: рука держит руль. */
   rim?: boolean;
 }
@@ -246,7 +248,9 @@ export class Arm {
     // далёкая точка: плечо опускается и уходит вбок, чтобы рукав не закрывал дорогу
     v2.x += reach * 0.3;
     v2.y -= reach * 0.42;
-    for (let i = 0; i < 3; i++) this.shoulder.setComponent(i, this.sh[i].step(SHOULDER.getComponent(i) + v2.getComponent(i) * far + wobble.getComponent(i), dt));
+    if (this.anchor.shoulder) v2.copy(this.anchor.shoulder).sub(SHOULDER);
+    else v2.multiplyScalar(far);
+    for (let i = 0; i < 3; i++) this.shoulder.setComponent(i, this.sh[i].step(SHOULDER.getComponent(i) + v2.getComponent(i) + wobble.getComponent(i), dt));
     solveElbow(this.shoulder, cur.p, v, this.elbow);
     if (this.rest > 0.001) {
       // локоть на двери: предплечье от запястья к опоре, плечо подтягивается следом

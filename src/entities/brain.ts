@@ -46,7 +46,7 @@ export const IDLES: Record<IdleId, { hand: Side; off: boolean; moving: boolean; 
   rest: { hand: 'right', off: true, moving: true, still: false, weight: 1.3 },
   elbow: { hand: 'left', off: false, moving: true, still: true, weight: 1.1 },
   mirror: { hand: 'right', off: true, moving: true, still: true, weight: 0.8 },
-  wipe: { hand: 'right', off: true, moving: true, still: true, weight: 0.7 },
+  wipe: { hand: 'right', off: true, moving: true, still: true, weight: 0.35 },
   watch: { hand: 'left', off: true, moving: true, still: true, weight: 0.8 },
   knee: { hand: 'left', off: true, moving: false, still: true, weight: 1.6 },
 };
@@ -73,7 +73,7 @@ const CHORES: Record<Chore, { hand: Side; off: boolean }> = {
 /** За сколько секунд до события рука трогается с места. */
 export const LEAD = { shift: 0.72, signal: 0.42, wipers: 0.5, go: 1.5 };
 /** Сколько рука занята делом, с: на столько вперёд должен быть свободен руль. */
-const BUSY: Partial<Record<JobKind, number>> = { tape: 3.3, volume: 2.3, wipers: 1.1, brake: 2.2, key: 2, stretch: 4.4, mirror: 3.8, wipe: 5, watch: 3.4 };
+const BUSY: Partial<Record<JobKind, number>> = { tape: 3.3, volume: 2.3, wipers: 1.1, brake: 2.2, key: 2, stretch: 4.4, mirror: 3.8, wipe: 2.8, watch: 3.4 };
 const SIDES = ['left', 'right'] as const;
 export class Brain {
   current: Record<Side, Job | null> = { left: null, right: null };

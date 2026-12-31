@@ -56,7 +56,9 @@ export class Rig {
     // в поворот голова смотрит раньше, чем поворачивает машина
     const soon = car.upcoming.find(u => u.kind === 'turn' && u.in < 1.2),
       into = this.fixed ? 0 : clamp(-car.steer * 0.07 - (soon ? soon.dir * -0.1 : 0), -0.42, 0.42);
-    now.turn = damp(now.turn, into, 2.2, dt);
+    // узкий экран: голова поворачивается меньше, а взгляд чуть ниже, чтобы руки на руле не уходили из кадра
+    now.turn = damp(now.turn, into * (eye.aspect < 1 ? 0.5 : 1), 2.2, dt);
+    if (!this.fixed) pitch -= 0.12 * Math.min(1, Math.abs(car.steer) / 1.5);
     const a = this.fixed ? null : ctx.hands.attention();
     let gx = 0,
       gy = 0;

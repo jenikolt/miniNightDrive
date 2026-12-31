@@ -96,9 +96,10 @@ export class Anchors {
       // локоть приподнят: предплечье проходит над рычагом
     }, vec(0.95, -0.05, 0.1));
     const m = at3(CABIN.mirror.at),
-      edge = vec(-0.05, -0.03, -0.013),
+      // правый нижний угол корпуса: большой палец снизу, остальные за торцом, тыл кисти к водителю
+      edge = vec(0.09, -0.012, 0.004),
       me = new THREE.Euler();
-    this.mirror = this.pinch('mirror', SIZE.mirror, vec(-0.1, 0.9, -0.35), vec(0, 0.35, 0.9), 0, (s, o) => {
+    this.mirror = this.pinch('mirror', SIZE.mirror, vec(-0.35, 0.3, -0.88), vec(-0.6, -0.8, 0), 0, (s, o) => {
       o.p.copy(edge).applyEuler(me.set(MIRROR.x + s.mirrorY, MIRROR.y + s.mirrorX, 0)).add(m);
       return 0;
     });
@@ -311,44 +312,46 @@ export class Anchors {
       },
     };
   }
-  /** Ладонь на лобовом стекле: пальцы поперёк, локоть в сторону. */
+  /** Подушечки пальцев на лобовом стекле: пальцы вверх, тыл кисти к водителю, предплечье идёт снизу, под нижним краем стекла.
+   *  Стекло лежит наклонно, поэтому ладонь, прижатая плашмя, смотрела бы вверх, как за подаянием. */
   private onGlass(): Anchor {
-    const t = at3(CABIN.glass.top),
+    const { s } = this,
+      t = at3(CABIN.glass.top),
       b = at3(CABIN.glass.bottom),
       up = t.clone().sub(b).normalize(),
       n = vec().crossVectors(X, up).normalize();
     if (n.z < 0) n.negate();
-    const at = at3(CABIN.wipe),
-      k = (at.y - b.y) / (t.y - b.y);
-    at.z = b.z + (t.z - b.z) * k;
-    const core = vec(-0.003, -0.0135, -0.115),
-      m = new THREE.Matrix4(),
-      z = vec(),
-      pole = vec(0.9, -0.45, 0.2),
-      q = quat(),
-      f = comfy(
-        (a, _b, _c, o) => {
-          z.copy(X).applyAxisAngle(n, a * DEG);
-          o.q.setFromRotationMatrix(m.makeBasis(V1.crossVectors(n, z), n, z));
-          o.p.copy(core).applyQuaternion(o.q).negate().add(at);
-        },
-        [
-          [-90, 40, -55],
-          [0, 0, 0],
-          [0, 0, 0],
-        ],
-        pole,
-        1.2,
-      );
-    q.copy(f.q);
-    const off = f.p.sub(at);
+    // ближайшее к CABIN.wipe место самого стекла
+    const at = at3(CABIN.wipe);
+    at.addScaledVector(n, -V1.copy(at).sub(b).dot(n));
+    const pose = pose20([-2, 8, 8, 8], [-6, 13, 14, 8], [-1, 13, 15, 8], [4, 14, 16, 9], [11, 16, 17, 9]),
+      // к локтю: вниз, вправо и к водителю, правее обода
+      arm = vec(0.52, -0.4, 0.76).normalize(),
+      z = vec(0.52, -0.82, 0.16).normalize(),
+      y = arm.clone().addScaledVector(z, -arm.dot(z)).normalize(),
+      q = quat().setFromRotationMatrix(new THREE.Matrix4().makeBasis(vec().crossVectors(y, z), y, z)),
+      pad = vec();
+    s.set(pose);
+    let low = 1;
+    for (let f = 1; f < 5; f++) {
+      const p = s.pts[f][3].clone().applyQuaternion(q);
+      if (f < 4) pad.addScaledVector(p, 1 / 3);
+      low = Math.min(low, p.dot(n));
+    }
+    // самый дальний палец — в 2–10 мм от стекла на всём взмахе
+    const off = pad.clone().negate().addScaledVector(n, pad.dot(n) - low + 0.013),
+      shoulder = off.clone().add(at).addScaledVector(arm, 0.53);
     return {
       id: 'glass',
-      pose: pose20([16, 0, 4, 0], [4, 3, 6, 4], [1, 3, 6, 4], [-2, 4, 7, 4], [-5, 5, 8, 5]),
-      pole,
+      pose,
+      pole: vec(0.6, -0.8, 0.1),
+      shoulder,
       at: o => {
-        o.p.copy(at).addScaledVector(X, this.wipe.x * 0.11).addScaledVector(up, this.wipe.y * 0.045).add(off);
-        o.q.copy(q).premultiply(Q1.setFromAxisAngle(n, this.wipe.x * -0.22));
+        const { x, y: h } = this.wipe;
+        // дуга от локтя: кончики идут шире запястья
+        Q1.setFromAxisAngle(y, x * -0.3);
+        o.p.copy(off).applyQuaternion(Q1).add(at).addScaledVector(X, x * 0.075).addScaledVector(up, h * 0.04 - x * x * 0.012);
+        o.q.copy(q).premultiply(Q1);
       },
     };
   }

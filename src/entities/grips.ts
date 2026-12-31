@@ -6,7 +6,7 @@ import { Skeleton, type Pose } from './skeleton';
 /** Расстояние от точки предмета (его координаты) до поверхности, м; внутри — меньше нуля. */
 export type Sdf = (x: number, y: number, z: number) => number;
 /** Размеры предметов под пальцами, м. */
-export const SIZE = { knob: 0.0245, stalk: 0.0068, brake: 0.0174, key: 0.008, dial: 0.018, tape: 0.012, mirror: 0.03 };
+export const SIZE = { knob: 0.0245, stalk: 0.0068, brake: 0.0174, key: 0.008, dial: 0.018, tape: 0.012, mirror: 0.046 };
 const { radius: R, rim: TUBE } = CABIN.wheel;
 export const rimSdf =
   (fat = 0): Sdf =>

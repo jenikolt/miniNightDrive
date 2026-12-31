@@ -331,7 +331,7 @@ function* elbow(b: Body, a: Arm): Act {
   b.st.slideTo(a);
 }
 function* mirror(b: Body, a: Arm): Act {
-  a.go(b.a.mirror, { T: 1.05, dep: LEAVE, arr: vec(0.01, -0.05, 0.03), fly: POSES.reach, shut: 0.75 });
+  a.go(b.a.mirror, { T: 1.05, dep: LEAVE, arr: vec(0.03, -0.04, 0.03), fly: POSES.relaxed, shut: 0.75 });
   yield* land(a, 0.6);
   look(b, a, 0.25);
   yield* land(a);
@@ -344,21 +344,26 @@ function* mirror(b: Body, a: Arm): Act {
   yield* wait(0.2);
   yield* back(b, a, 1);
 }
-/** Протереть запотевшее стекло. */
+/** Протереть запотевшее стекло: три коротких взмаха дугой, каждый чуть ниже, и сразу назад. */
 function* wipe(b: Body, a: Arm): Act {
   const w = b.a.wipe;
-  w.x = -0.9;
-  w.y = 0.6;
-  a.go(b.a.glass, { T: 1.1, dep: LEAVE, arr: vec(0, -0.04, 0.05), fly: POSES.open, shut: 0.7 });
-  yield* land(a, 0.98);
+  w.x = 0.8;
+  w.y = 0.5;
+  a.go(b.a.glass, { T: 0.66, dep: LEAVE, arr: vec(0, -0.03, 0.05), fly: POSES.relaxed, shut: 0.6 });
+  yield* land(a, 0.97);
   sound(b, a, 'glassWipe', 0.7);
-  for (let t = 0; t < 2.4; ) {
-    t += yield;
-    const k = minjerk(t / 2.4);
-    w.x = -0.9 * Math.cos(k * Math.PI * 3);
-    w.y = 0.6 - 1.2 * k + 0.25 * Math.sin(k * Math.PI * 6);
+  for (let i = 0; i < 3; i++) {
+    const x0 = w.x,
+      y0 = w.y,
+      x1 = i & 1 ? 0.8 : -0.9;
+    for (let t = 0; t < 0.29; ) {
+      t += yield;
+      const k = minjerk(t / 0.29);
+      w.x = x0 + (x1 - x0) * k;
+      w.y = y0 - 0.4 * k;
+    }
   }
-  yield* back(b, a, 1.05);
+  yield* back(b, a, 0.62);
 }
 function* watch(b: Body, a: Arm): Act {
   a.go(b.a.watch, { T: 0.95, dep: LEAVE, fly: POSES.relaxed });
