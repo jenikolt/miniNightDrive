@@ -140,7 +140,8 @@ export type MatName =
   | 'glowWarm'
   | 'glowCold'
   | 'glowRed'
-  | 'vendingFace'
+  | 'vendingFace' // UV 0..1 на лицо автомата; раскладка — docs/MODELS-CITY.md
+  | 'glassCity' // прозрачное стекло города без атрибутов экземпляра: будка, магазинчик, козырёк
   | 'foliage'
   | 'cloth';
 export interface Mats {
