@@ -72,7 +72,7 @@ export class PropLayer {
       lamps.add(key, p.x + s * 0.42, Y + 1.1, p.z + c * 0.42, 0.8, 0.92, 1, 1.3, 12, 0.44, 0.7, s, c);
     };
     // машины у бордюра
-    const model = assets.has('carParked') ? 'carParked' : assets.has('carBody') ? 'carBody' : '',
+    const model = low && assets.has('carParkedLo') ? 'carParkedLo' : assets.has('carParked') ? 'carParked' : assets.has('carBody') ? 'carBody' : '',
       cars: PropOptions = { max: 1300, range: far(30, 60), tint: 'carPaint', split: true, recolor: { cassette: '#5e6066', lampRed: '#6a1410', chrome: '#7c7e84', rubber: '#101012' }, box: ['metalDark', 1.66, 1.32, 4.4] },
       car = [kit(model || 'carParked', { ...cars, apart: true }), kit('carLo', { ...cars, shape: LO.car(), from: cars.range! + 1e-3, range: far(110, 200) })];
     this.put.car = (key, p, seed, b) => {

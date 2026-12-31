@@ -134,6 +134,56 @@ def carParked(p):
         p.box('dashHard', .10, .085, .05, s * .850, .975, -.70, r=0)
     p.box('rubber', 1.3, .02, 3.4, 0, .20, 0, r=0)                                                       # днище
 
+@model('cabin')
+def carParkedLo(p):
+    """Припаркованная машина для телефона, до 700 треугольников: силуэт, размеры и начало carParked; круглые арки и колёса, невидимое снято."""
+    zs = [-2.20, -2.12, -1.80, -.97, 1.40, 2.02, 2.13, 2.19]; SH = [(1.0, -.235), (.985, -.12), (.935, -.018)]
+    def face(m, P, n):
+        """Плоский многоугольник, лицом в сторону n."""
+        k = sum((np.cross(np.subtract(P[i], P[0]), np.subtract(P[i + 1], P[0])) for i in range(1, len(P) - 1)), np.zeros(3))
+        p.add(P if k @ np.array(n, float) > 0 else P[::-1], [list(range(len(P)))], m)
+    side = lambda s, z, y: (s * float(half_w(z)) * lerp(.975, 1.0, min(1, max(0, (y - .25) / .35))), y, z)       # точка нижнего борта
+    A = np.linspace(-.30, PI + .30, 9)                                                                   # арка от порога до порога
+    for s in (-1, 1):
+        P = [(-2.20, .33), (-1.95, .24)]                                                                 # борт одним многоугольником с двумя арками
+        for zc in (AXF, AXR): P += [(zc - ARCH * math.cos(a), WR + ARCH * math.sin(a)) for a in A]
+        P += [(1.95, .26), (2.19, .35)] + [(z, float(top_y(z)) + SH[0][1]) for z in zs[::-1]]
+        face('carPaint', [side(s, z, y) for z, y in P], (s, 0, 0))
+        c = lambda z, k: (s * float(half_w(z)) * SH[k][0], float(top_y(z)) + SH[k][1], z)
+        for i in range(2):                                                                               # плечо борта
+            for a, b in zip(zs[:-1], zs[1:]): face('carPaint', [c(a, i), c(b, i), c(b, i + 1), c(a, i + 1)], (s, .6, 0))
+        for zc in (AXF, AXR):                                                                            # ниша и колесо
+            x = float(half_w(zc)); arc = lambda xx, st=1, R=ARCH: [(s * xx, WR + R * math.sin(a), zc - R * math.cos(a)) for a in A[::st]]
+            tosee(p, 'rubber', [[side(s, z, y) for _, y, z in arc(x)], arc(x - .24)], (s * (x - .1), WR, zc)); face('rubber', arc(x - .238, 2, ARCH * 1.1), (s, 0, 0))
+            M = move(s * .735, WR, zc) @ rot(ry=90 * s); r_ = lambda r, w: [(r * math.cos(k * PI / 6), r * math.sin(k * PI / 6), w) for k in range(12)]
+            V = r_(WR, -.092) + r_(WR, .072) + r_(.285, .092) + r_(.200, .086); N = lambda k: (k + 1) % 12
+            F = [[a + k, a + N(k), a + 12 + N(k), a + 12 + k] for a in (0, 12, 24) for k in range(12) if a or 6 <= k]   # верх протектора скрыт в арке
+            p.add(V, F, 'rubber', None, M); p.add(r_(.204, .084) + [(0, 0, .104)], [[k, N(k), 12] for k in range(12)], 'chrome', None, M)
+        surf(p, 'rubber', [[(s * (float(half_w(z)) + a), .545 + b, z) for a, b in ((.018, -.026), (.003, .030))] for z in (-.93, .86)], (0, .545, 0), True)   # молдинг
+        p.box('dashHard', .10, .085, .05, s * .850, .975, -.70, r=0)
+        lamp = lambda m, x, y, w, h, z, d: face(m, [(x - w / 2, y, z), (x + w / 2, y, z), (x + w / 2, y + h, z), (x - w / 2, y + h, z)], (0, 0, d))
+        lamp('chrome', s * .560, .586, .215, .128, -2.219, -1); lamp('cassette', s * .560, .598, .180, .104, -2.226, -1); lamp('lampRed', s * .585, .600, .330, .130, 2.218, 1); face('lampRed', [(s * .42, .730, 2.218), (s * .75, .730, 2.218), (s * .75, .734, 2.180), (s * .42, .734, 2.180)], (0, 1, 0))
+        face('carPaint', [(s * .70, .945, -.97), (s * .70, .945, 1.40), c(1.40, 2), c(-.97, 2)], (0, 1, 0))   # подоконная полка
+    for a, b in zip(zs[:-1], zs[1:]):                                                                     # капот и крышка багажника; под кабиной не видно
+        c = lambda z, x: (x * float(half_w(z)) * .935, float(top_y(z)) + (-.018 if x else .020), z)
+        for x in (-1, 0) if a != -.97 else (): face('carPaint', [c(a, x), c(b, x), c(b, x + 1), c(a, x + 1)], (0, 1, 0))
+    for z, d in ((zs[0], -1), (zs[-1], 1)):                                                               # торцы
+        t, w = float(top_y(z)), float(half_w(z)); H = [side(1, z, .33 if d < 0 else .35)[:2]] + [(k * w, t + b) for k, b in SH]
+        face('carPaint', [(x, y, z) for x, y in H] + [(0, t + .02, z)] + [(-x, y, z) for x, y in H[::-1]], (0, 0, d))
+    ring_ = lambda y, off=0.0: house_ring(y, 1, off)                                                      # остекление, крыша, стойки
+    p.loft('dashHard', [ring_(.940), ring_(1.340)], False, False)
+    p.loft('carPaint', [ring_(1.330, .012), ring_(1.362, .010), [(x * .90, 1.408, .36 + (z - .36) * .90) for x, _, z in ring_(1.345)]], False, True)
+    for s in (-1, 1):
+        g = lambda y, z: (s * (side_x(y) + .018), y, z)
+        for z0, z1, w0, w1 in ((DOOR[1] + .03, DOOR[1] + .03, .080, .074), (1.22, .87, .50, .22)): face('carPaint', [g(.945, z0 - w0 / 2), g(.945, z0 + w0 / 2), g(1.340, z1 + w1 / 2), g(1.340, z1 - w1 / 2)], (s, 0, 0))
+        surf(p, 'carPaint', [[(s * (side_x(y) - .115), y, f - .012), (s * (side_x(y) - .030), y, f + .030), (s * (side_x(y) + .018), y, f + .135)] for y, f in ((.915, -1.051), (1.340, -.33))], (0, 1.1, .3), True)
+    face('dashHard', [(-.72, .575, -2.212), (.72, .575, -2.212), (.72, .725, -2.212), (-.72, .725, -2.212)], (0, 0, -1))   # решётка
+    for z, d in ((-2.215, -1), (2.205, 1)):                                                               # бамперы
+        BW = float(half_w(z - d * .2)) + .022; S = [(-.012, .335), (.030, .375), (.032, .455), (-.045, .462)]
+        surf(p, 'dashHard', [[(x + math.copysign(a, x) * (abs(x) > .7), y, z + d * (o + a * (o > -.2))) for a, y in S] for x, o in ((-BW, -.32), (-BW, -.03), (-.70, .035), (.70, .035), (BW, -.03), (BW, -.32))], (0, .40, z - d * .5), True)
+    for y, h, z, d in ((.500, .150, 2.232, 1), (.352, .110, -2.286, -1)): face('paperTag', [(-.165, y, z), (.165, y, z), (.165, y + h, z), (-.165, y + h, z)], (0, 0, d))
+    face('rubber', [(-.65, .20, -1.7), (.65, .20, -1.7), (.65, .20, 1.7), (-.65, .20, 1.7)], (0, -1, 0))
+
 def seam(p, s, pts):
     """Щель между панелями: тонкая тёмная линия по борту."""
     p.tube('rubber', [(s * (half_w(z) * f + .0004), y, z) for z, y, f in pts], .0034, 4, cap=False)
