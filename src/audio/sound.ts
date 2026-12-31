@@ -142,6 +142,8 @@ export class Sound implements AudioApi {
     this.silent = this.muted ? this.silent + dt : 0;
     if (this.ac && this.silent >= 0.5 && this.ac.state === 'running') this.sync();
     if (!this.awake) return;
+    // проигрыватель объявляет песню, когда у него спрашивают место: не ждём, пока спросит кто-то ещё
+    this.player?.beat();
     const { car, env } = this.ctx;
     // стоим — музыка отступает, слышнее дождь
     this.radio = damp(this.radio, car.mode === 'parked' ? 0.66 : 1, 0.8, dt);
