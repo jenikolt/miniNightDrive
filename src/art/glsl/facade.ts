@@ -15,7 +15,7 @@ export const FACADE_VERT = vert(
 export const FACADE_FRAG = /* glsl */ `${FRAG_HEAD}
 varying vec3 vL, vF; flat varying vec4 vSz, vLk, vFl; uniform sampler2D tRooms; uniform float uRooms;
 vec3 wallTone( float s, float t ) {
-  ${W.map((w, i) => `${i ? 'else ' : ''}${i < 5 ? `if ( s < ${i}.5 ) ` : ''}return mix( ${col(w[0])}, ${col(w[1])}, t );`).join('\n  ')}
+  ${W.map((w, i) => `${i ? 'else ' : ''}${i < W.length - 1 ? `if ( s < ${i}.5 ) ` : ''}return mix( ${col(w[0])}, ${col(w[1])}, t );`).join('\n  ')}
 }
 vec3 lampTone( float h ) {
   ${palette.window.map((c, i) => `${i ? 'else ' : ''}${i < 7 ? `if ( h < ${[0.3, 0.52, 0.68, 0.82, 0.9, 0.95, 0.975][i]} ) ` : ''}return ${col(c)};`).join('\n  ')}

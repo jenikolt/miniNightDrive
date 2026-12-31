@@ -184,7 +184,7 @@ export class City implements CityView {
       ],
       gen = ++this.gen,
       seed = mix(this.seed, i, j, gen),
-      b: Block = { key: `${i},${j}`, i, j, gen, district, nodes, streets, houses: [], props: [], seed };
+      b: Block = { key: `${i},${j}`, i, j, gen, district, nodes, streets, plan: 'row', areas: [], houses: [], props: [], seed };
     for (const n of nodes) this.info.get(n.key)!.used++;
     for (const s of streets) this.used.set(s.key, (this.used.get(s.key) ?? 0) + 1);
     const recent = {
@@ -293,7 +293,7 @@ export class City implements CityView {
     const kind = this.r.weigh(w) ?? 'street',
       a = this.node(i, j),
       b = axis ? this.node(i, j + 1) : this.node(i + 1, j),
-      s: Street = { key, axis, a, b, kind, ...PROFILE[kind], wires: this.r.chance(WIRES[d][kind] ?? 0), len: 0 };
+      s: Street = { key, axis, a, b, kind, ...PROFILE[kind], wires: this.r.chance(WIRES[d][kind] ?? 0), mood: 'quiet', lamp: 0, bridge: false, len: 0 };
     s.len = axisOf(s).len;
     this.streets.set(key, s);
     return s;

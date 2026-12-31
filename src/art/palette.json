@@ -14,7 +14,8 @@
   "window": ["#ffb566", "#ffc98a", "#ffe2b8", "#e6f0ff", "#c9f0d8", "#ff9a5c", "#ff7aa0", "#7fa6ff"],
   "wall": {
     "brick": ["#6b3a30", "#7d5442"], "pencil": ["#8d8a8a", "#5d6070"], "glass": ["#2a3444", "#3d4450"],
-    "concrete": ["#77746e", "#5c5b60"], "flats": ["#a39682", "#7c7f88"], "tile": ["#8a6a58", "#6f7f80"]
+    "concrete": ["#77746e", "#5c5b60"], "flats": ["#a39682", "#7c7f88"], "tile": ["#8a6a58", "#6f7f80"],
+    "wood": ["#5a4030", "#3f3a36"], "shed": ["#5c6a70", "#70584a"], "deck": ["#8a8a86", "#6c7076"], "slab": ["#a8a092", "#8e9a98"], "deco": ["#a08c6c", "#7a7468"]
   },
   "mat": {
     "dash": "#1d1b1e", "dashHard": "#141316", "dashTrim": "#8a8680", "rimLeather": "#191517", "chrome": "#c8c8cc",
@@ -27,6 +28,7 @@
     "roofTop": "#2f2f36", "signFrame": "#24242a", "metalDark": "#2b2d33", "metalPaint": "#6f7a80", "metalRust": "#6a4030",
     "concrete": "#7a7874", "brick": "#6e4034", "plasticCity": "#8d8f92", "wire": "#101014",
     "glowWarm": "#ffb066", "glowCold": "#cfe6ff", "glowRed": "#ff3020", "vendingFace": "#c8ccd0", "foliage": "#26382a",
-    "cloth": "#7a2c30", "glassCity": "#90a0b0", "road": "#26262b", "walk": "#6b6864", "curb": "#85827c"
+    "cloth": "#7a2c30", "glassCity": "#90a0b0", "road": "#26262b", "walk": "#6b6864", "curb": "#85827c",
+    "water": "#0a0e1c", "grass": "#1c2a1e", "ground": "#2c2b2e", "bark": "#30261e", "mesh": "#4a5058"
   }
 }

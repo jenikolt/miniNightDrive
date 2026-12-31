@@ -74,6 +74,11 @@ const TABLE: Record<MatName, Def> = {
   foliage: p([4, 0.15, 0, 0], { two: true }),
   cloth: p([5, 0, 0, 0], { two: true }),
   glassCity: { sh: 'pane' },
+  water: p([0, 0.9, 0, 0]),
+  grass: p([4, 0.05, 0, 0]),
+  ground: p([1, 0.2, 0, 0]),
+  bark: p([3, 0.05, 0, 0]),
+  mesh: p([0, 0.3, 0.4, 0], { two: true }),
 };
 const SH = {
   prop: [PROP_VERT, PROP_FRAG], cabin: [CABIN_VERT, CABIN_FRAG], road: [ROAD_VERT, ROAD_FRAG], facade: [FACADE_VERT, FACADE_FRAG], shop: [SHOP_VERT, SHOP_FRAG],

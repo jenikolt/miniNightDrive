@@ -2,7 +2,7 @@
 // Плоскость (x, z), метры, абсолютные координаты. Курс yaw: 0 — в сторону −z, растёт против часовой (как rotation.y в three.js);
 // вперёд = (−sin yaw, −cos yaw), вправо = (cos yaw, −sin yaw). Движение правостороннее.
 
-/** Районы. Итерация 1: neon, lanes, downtown; plain — запасная «обычная улица», сочетается со всеми. */
+/** Районы. Живые: neon, lanes, downtown, river (вода по сторонам, мосты и набережная), park; plain — запасная «обычная улица», сочетается со всеми. */
 export type DistrictId = 'neon' | 'lanes' | 'downtown' | 'plain' | 'rail' | 'river' | 'port' | 'park';
 /** Вид улицы: проспект (4 полосы), улица (2 полосы), переулок (2 узкие полосы, провода, почти без тротуара). */
 export type StreetKind = 'avenue' | 'street' | 'lane';
@@ -11,7 +11,62 @@ export type WeatherId = 'clear' | 'drizzle' | 'rain' | 'wet' | 'fog';
 /** Первый этаж дома. */
 export type BaseKind = 'shop' | 'konbini' | 'bar' | 'office' | 'lobby' | 'house' | 'garage' | 'hotel' | 'blank';
 /** Стиль дома: кирпич с пожарной лестницей, узкий «карандаш» с вывесками, стеклянная башня, бетон, жилой с балконами, плитка. */
-export type HouseStyle = 'brick' | 'pencil' | 'glass' | 'concrete' | 'flats' | 'tile';
+export type HouseStyle =
+  | 'brick'
+  | 'pencil'
+  | 'glass'
+  | 'concrete'
+  | 'flats'
+  | 'tile'
+  /** Двухэтажный деревянный дом со скатной крышей. */
+  | 'wood'
+  /** Склад или мастерская: низкая, длинная, почти без окон, профлист. */
+  | 'shed'
+  /** Многоэтажная стоянка: открытые ярусы, холодные трубки света, пандус. */
+  | 'deck'
+  /** Длинный жилой корпус с открытыми галереями и рядом одинаковых дверей. */
+  | 'slab'
+  /** Каменный нью-йоркский дом с уступами к вершине. */
+  | 'deco';
+/** Застройка квартала. Вокруг дороги должно быть видно небо: плотный ряд — лишь один из видов. */
+export type BlockPlan =
+  /** Дома стеной, щели до 2 м. */
+  | 'row'
+  /** Дома порознь: просветы 3–14 м, в них дворы, деревья, заборы, видно дома за ними. */
+  | 'loose'
+  /** Дома отступили от тротуара 6–25 м, впереди площадь или сквер. */
+  | 'court'
+  /** Открытая земля: стоянка, заправка, пустырь, стройка; домов 0–3 у дальнего края. */
+  | 'lot'
+  | 'park'
+  /** Вода от набережной до набережной. */
+  | 'water';
+/** Характер улицы. Держится вдоль линии несколько кварталов, меняется реже района. */
+export type StreetMood =
+  /** Почти темно: редкие фонари, спящие дома. */
+  | 'dark'
+  /** Ровный ряд фонарей, вывесок почти нет. */
+  | 'quiet'
+  /** Деревья вдоль тротуара. */
+  | 'trees'
+  /** Лавки и бары внизу, вывески умеренно. */
+  | 'shops'
+  /** Яркая полоса: единственный вид улицы, где вывесок много. */
+  | 'strip';
+/** Уступ дома: выше этажа from коробка уже на столько метров с каждой стороны (смотрим с улицы). */
+export interface Step {
+  from: number;
+  left: number;
+  right: number;
+  front: number;
+  back: number;
+}
+/** Открытое место: выпуклый многоугольник на земле, абсолютные координаты, по часовой стрелке при виде сверху. */
+export interface Area {
+  kind: 'plaza' | 'parking' | 'yard' | 'grass' | 'site' | 'water';
+  pts: { x: number; z: number }[];
+  seed: number;
+}
 export type RoofKind = 'flat' | 'tank' | 'aircon' | 'antenna' | 'billboard' | 'pitched';
 /** Место для сцены остановки. */
 export type SceneId = 'hotel' | 'konbini' | 'street';
@@ -47,6 +102,11 @@ export interface Street {
   lanes: 1 | 2;
   /** Провода и столбы над головой. */
   wires: boolean;
+  mood: StreetMood;
+  /** Свет фонарей линии: 0 натриевый янтарный, 1 ртутный зеленоватый, 2 холодный белый. */
+  lamp: 0 | 1 | 2;
+  /** Улица идёт мостом над водой: перила, под ней вода. */
+  bridge: boolean;
   /** Длина по оси, м. */
   len: number;
 }
@@ -88,13 +148,44 @@ export interface House {
   /** Доля горящих окон 0..1. */
   lit: number;
   stairs: boolean;
+  /** Уступы снизу вверх, 0–3. Пусто — простая коробка. */
+  steps: Step[];
   signs: SignSpec[];
   /** Дом — место особой остановки. */
   scene: SceneId | null;
 }
 /** Мелочь на тротуаре. */
 export type PropKind =
-  'lamp' | 'pole' | 'vending' | 'hydrant' | 'manhole' | 'steam' | 'bin' | 'crates' | 'bike' | 'car' | 'phone' | 'planter' | 'mailbox' | 'cone' | 'bench' | 'signal';
+  | 'lamp'
+  | 'pole'
+  | 'vending'
+  | 'hydrant'
+  | 'manhole'
+  | 'steam'
+  | 'bin'
+  | 'crates'
+  | 'bike'
+  | 'car'
+  | 'phone'
+  | 'planter'
+  | 'mailbox'
+  | 'cone'
+  | 'bench'
+  | 'signal'
+  /** Дерево: v 0 голое, 1 круглая крона, 2 хвойное, 3 плакучее у воды. */
+  | 'tree'
+  /** Секции длиной 2 м вдоль местной x: сетка, бетонный забор, живая изгородь, перила набережной. v — вид 0..3. */
+  | 'fence'
+  /** Навес заправки 9×6 м с двумя колонками. */
+  | 'pump'
+  /** Будка стоянки со шлагбаумом. */
+  | 'booth'
+  /** Низкий парковый светильник. */
+  | 'glow'
+  /** Рекламный щит на ногах, один на открытое место. */
+  | 'board'
+  /** Козловой кран, водонапорная башня, радиомачта: ориентир издали. v 0..2. */
+  | 'mark';
 export interface Prop {
   kind: PropKind;
   x: number;
@@ -114,6 +205,9 @@ export interface Block {
   nodes: [CityNode, CityNode, CityNode, CityNode];
   /** Улицы вокруг: сторона j, сторона i+1, сторона j+1, сторона i. Общие с соседями — один и тот же объект. */
   streets: [Street, Street, Street, Street];
+  plan: BlockPlan;
+  /** Открытая земля и вода квартала; под домами и тротуаром её нет. */
+  areas: Area[];
   houses: House[];
   props: Prop[];
   seed: number;

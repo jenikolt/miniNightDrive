@@ -136,6 +136,11 @@ export const STYLE: Record<HouseStyle, StyleRow> = {
     stairs: 0,
     lit: [0.12, 0.4],
   },
+  wood: { w: [6, 10], d: [8, 12], floors: [2, 2], h0: 3, hf: 2.8, roof: { pitched: 1 }, stairs: 0, lit: [0.1, 0.4] },
+  shed: { w: [14, 30], d: [12, 20], floors: [1, 2], h0: 5.5, hf: 4, roof: { flat: 1, pitched: 1 }, stairs: 0, lit: [0, 0.08] },
+  deck: { w: [20, 34], d: [14, 20], floors: [4, 7], h0: 3.4, hf: 3, roof: { flat: 1 }, stairs: 0, lit: [0.7, 1] },
+  slab: { w: [26, 46], d: [9, 11], floors: [5, 11], h0: 3.2, hf: 2.8, roof: { tank: 2, antenna: 2, flat: 1 }, stairs: 0.3, lit: [0.12, 0.35] },
+  deco: { w: [14, 22], d: [13, 18], floors: [9, 20], h0: 5.2, hf: 3.5, roof: { tank: 2, flat: 2 }, stairs: 0.2, lit: [0.08, 0.28] },
 };
 export interface DistrictRow {
   styles: W<HouseStyle>;

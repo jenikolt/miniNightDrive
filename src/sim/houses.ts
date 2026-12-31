@@ -177,6 +177,7 @@ export function* buildHouses(b: Block, r: Rand, recent: Recent): Generator<void,
         seed: Math.floor(r() * 1e6),
         lit: l.lit,
         stairs: l.stairs,
+        steps: [],
         signs: [],
         scene: l.scene,
       };

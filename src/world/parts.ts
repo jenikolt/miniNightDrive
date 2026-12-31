@@ -5,7 +5,7 @@ import type { Ctx } from '../core/types';
 import { Pool } from '../core/pool';
 import palette from '../art/palette.json';
 import { airconLo, box, boxes, front, gable, Kit, lowTank, tinted } from './kit';
-export const STYLES: HouseStyle[] = ['brick', 'pencil', 'glass', 'concrete', 'flats', 'tile'];
+export const STYLES: HouseStyle[] = ['brick', 'pencil', 'glass', 'concrete', 'flats', 'tile', 'wood', 'shed', 'deck', 'slab', 'deco'];
 export const BASES: BaseKind[] = ['shop', 'konbini', 'bar', 'office', 'lobby', 'house', 'garage', 'hotel', 'blank'];
 /** Парапет — часть коробки: силуэт крыши не меняется, когда вдали гаснет навесное. */
 export const PAR = 0.55;
