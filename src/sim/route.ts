@@ -92,12 +92,13 @@ export class Route {
         R = right
           ? clamp(0.9 * (cornerOf(kind, st.kind) + Math.min(a.street.road / 2 - lane, st.road / 2 - L.outer)) - 0.6, 5, 8.5)
           : clamp(mouth * 0.75 + L.inner - 2.8, 5.4, 10),
-        v = clamp(Math.sqrt(2.25 * R), 3.35, 5),
+        // скорость такая, чтобы руки успевали перехватывать обод, а дуга не растянулась на бордюр
+        v = clamp(Math.sqrt(1.65 * R), 2.85, 4.3),
         T = R + ((0.75 * wheel(1 / R)) / HAND) * v;
       const go = (v: number) => arc(from, full - T, out(T, right ? L.outer : L.inner), (right ? -1 : 1) / R, v, turn);
       cross = go(v);
       // острый угол переулка: тише ход, круче дуга
-      if (right && R < 5.5 && cross && !this.clear(cross, a)) cross = go(2.9) ?? cross;
+      if (right && R < 5.5 && cross && !this.clear(cross, a)) cross = go(2.45) ?? cross;
     }
     return cross && { turn, cross, lane };
   }

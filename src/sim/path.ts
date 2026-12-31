@@ -18,7 +18,7 @@ const f = frame();
 /** Угол руля по кривизне пути, рад. */
 export const wheel = (k: number) => 14 * Math.atan(BODY.base * k);
 /** Быстрее руки не перехватят обод: в городе держим запас до 4.3 рад/с. */
-export const HAND = 3.75;
+export const HAND = 3.2;
 /** Длина перестроения на by метров при скорости v: руль успевает, бок не тянет. */
 export const shiftLen = (by: number, v: number) =>
   Math.max(Math.cbrt((14 * BODY.base * 60 * Math.abs(by) * v) / HAND), v * Math.sqrt((5.8 * Math.abs(by)) / 1.7), 9);

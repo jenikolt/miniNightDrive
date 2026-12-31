@@ -16,6 +16,8 @@ export interface Halt {
 }
 /** Не дольше стольких секунд до полной остановки. */
 const LIMIT = 12.6,
+  /** До гостиницы и магазинчика согласны ехать дольше. */
+  SPECIAL_LIMIT = 13.7,
   FAR = 150;
 /** reach — через сколько секунд проедем x метров; speedAt — с какой скоростью. */
 export function park(
@@ -53,7 +55,8 @@ export function park(
           by = off - on.target;
         // место, чтобы потом вернуться в полосу до перекрёстка
         const back = off - LANE[on.street.kind].outer;
-        if (X < least || X > FAR || v > last - (Math.abs(back) < 0.05 ? 0 : shiftLen(back, 5))) return null;
+        // у особого дома встаём и вплотную к углу: оттуда тронемся прямо через перекрёсток
+        if (X < least || X > FAR || v > last - (house || Math.abs(back) < 0.05 ? 0 : shiftLen(back, 5))) return null;
         let ramp = 0;
         // скорость там, где начнём прижиматься: уже тормозим
         if (Math.abs(by) > 0.01)
@@ -71,7 +74,7 @@ export function park(
       if (Math.abs(Math.abs(q.side) - half - on.street.walk) > 1.2 || q.side * on.dir < 0) continue;
       for (const by of [0, -3, 3, -6, 6]) {
         const m = make(on.v(q.s) + by, kerb, h);
-        if (!m || !free(m) || time(m.x) > LIMIT + 0.8) continue;
+        if (!m || !free(m) || time(m.x) > SPECIAL_LIMIT) continue;
         if (!special || m.x < special.x) special = m;
         break;
       }

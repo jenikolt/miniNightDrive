@@ -58,7 +58,7 @@ export const LOOSE: Record<string, Partial<Record<'yards' | 'through' | 'giant' 
 /** Тот же план через улицу: плотные ряды и пустыри не липнут друг к другу. */
 export const PLAN_AGAIN: Record<BlockPlan, number> = { row: 0.3, loose: 0.9, court: 0.5, lot: 0.25, park: 1, water: 1 };
 /** Две сплошные стены друг против друга: как часто можно и сколько метров улиц подряд, считая повороты. */
-export const WALL = { p: 0.6, max: 174 } as const;
+export const WALL = { p: 0.6, max: 140 } as const;
 
 /** Характер улицы: вкус двух районов перемножается. */
 export const MOODS: Record<string, W<StreetMood>> = {
@@ -365,7 +365,7 @@ export const BASE_STYLE: Partial<Record<HouseStyle, W<BaseKind>>> = {
   deco: { house: 0, garage: 0.2, bar: 0.5 },
 };
 /** Особые дома: не ближе стольких метров друг к другу и как охотно ставить, когда можно. Одинокий магазинчик на тёмной улице виден издали. */
-export const SPECIAL = { hotel: { apart: 180, p: 0.6 }, konbini: { apart: 115, p: 0.55 } } as const;
+export const SPECIAL = { hotel: { apart: 100, p: 1 }, konbini: { apart: 100, p: 0.7 } } as const;
 /** Ориентир (кран, башня, мачта) — один на столько метров. */
 export const MARK = 800;
 

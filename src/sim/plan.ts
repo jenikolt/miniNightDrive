@@ -38,8 +38,8 @@ export interface Around {
   hall(k: number): number;
 }
 const side = (fill: Side['fill'] = 'none', back = 0, max = 99, holes: Side['holes'] = []): Side => ({ back, fill, max, holes });
-/** Стена вплотную к тротуару без просветов. */
-export const solid = (s: Side) => s.fill === 'row' && s.back < 5 && !s.holes.length;
+/** Стена без просветов. Ряд, отступивший меньше чем на 12 м, из машины тоже стена. */
+export const solid = (s: Side) => s.fill === 'row' && s.back < 12 && !s.holes.length;
 export function layout(o: Around, r: Rand): Layout {
   if (o.water) return { plan: 'water', use: 'water', front: 0, loose: 'yards', sides: [side(), side(), side(), side()] };
   const bright = o.streets.filter(s => s.mood === 'strip').length,
@@ -49,6 +49,7 @@ export function layout(o: Around, r: Rand): Layout {
     w.lot = (w.lot ?? 0) * 0.4;
     w.row = (w.row ?? 0) * 2.5;
   }
+  let closed = 0;
   const plan = o.green ? 'park' : (r.weigh(w) ?? 'loose'),
     // сколько места внутри тротуаров поперёк стороны k
     f = (k: number) => Math.abs(facadeOf(o, k)),
@@ -58,7 +59,11 @@ export function layout(o: Around, r: Rand): Layout {
       const st = o.streets[k];
       if (!r.chance(st.mood === 'strip' ? Math.max(p, 0.75) : p)) return 'loose';
       const hall = o.hall(k);
-      return !hall || (hall <= WALL.max && r.chance(WALL.p)) ? 'row' : 'loose';
+      if (!hall) return 'row';
+      // этот же квартал мог замкнуть коридор за углом: длины складываются
+      if (closed + hall > WALL.max || !r.chance(WALL.p)) return 'loose';
+      closed += hall;
+      return 'row';
     },
     all = (p: number) => [0, 1, 2, 3].map(k => side(wall(k, p))) as Layout['sides'],
     out: Layout = { plan, use: 'none', front: 0, loose: 'yards', sides: [side(), side(), side(), side()] };

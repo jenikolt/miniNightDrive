@@ -109,7 +109,10 @@ export class Driver {
     // у бордюра желание ждёт: сначала встанем, потом решим
     if (!(this.at instanceof Along) || this.plan?.turn === t || this.car.mode === 'stopping') return;
     const p = this.route.plan(this.at, t);
-    if (p && this.fits(p, true)) this.accept(p);
+    if (!p || !this.fits(p, true)) return;
+    this.accept(p);
+    // от нового решения сроки меняются сразу, а не через пару взглядов
+    if (!this.still) this.glance(1);
   }
   stop() {
     const c = this.car;
@@ -562,8 +565,8 @@ export class Driver {
     if (this.tick % 15 === 0) this.where();
     this.city.update(c.x, c.z, -Math.sin(c.yaw), -Math.cos(c.yaw), ds, c.district);
   }
-  /** Десять раз в секунду водитель смотрит вперёд. */
-  private glance() {
+  /** Десять раз в секунду водитель смотрит вперёд. trust — насколько верить новому сроку против прежнего. */
+  private glance(trust = 0.4) {
     const c = this.car,
       { at, plan } = this;
     this.foresee(90);
@@ -582,7 +585,7 @@ export class Driver {
     for (const e of this.events)
       if (e.at !== undefined && !e.fired) {
         const t = this.reach(e.at - this.path);
-        e.u.in += (t - e.u.in) * 0.4;
+        e.u.in += (t - e.u.in) * (e.u.in > 1.2 ? trust : 0.4);
         if (e.u.kind === 'turn' && plan) e.u.sec = this.reach(e.at - this.path + plan.cross.end) - t;
       }
   }

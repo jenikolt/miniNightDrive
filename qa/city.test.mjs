@@ -97,7 +97,7 @@ function roomy(v, who = '') {
   assert.ok(v.strip <= 0.15, `${who}: яркие полосы ${pc(v.strip)}`);
   assert.ok(v.brightest <= 400, `${who}: яркая полоса подряд ${v.brightest} м`);
   assert.ok(v.dark <= 0.15, `${who}: почти без света ${pc(v.dark)} пути`);
-  assert.ok(v.gloomiest <= 270, `${who}: темнота подряд ${v.gloomiest} м`);
+  assert.ok(v.gloomiest <= 250, `${who}: темнота подряд ${v.gloomiest} м`);
   assert.ok(v.dimmest <= 150, `${who}: ни одного огонька ${v.dimmest} м пути`);
 }
 /** Вывесок мало (20), соседние дома разные (22), плотных кварталов не больше трети. */
@@ -395,14 +395,15 @@ test('Испорченный город не проходит строки 20–
           met.push(q);
         }
       };
-    while (sim.car.odo < 4000) {
+    while (sim.car.odo < 6000) {
       if (Math.round(sim.time * 60) % 60 === 0) take();
       sim.step();
       v.see(fake);
     }
     return { v: v.sum(), s: streetStat(met) };
   };
-  const good = ride();
+  // образец — целый час езды: на шести километрах доли ещё пляшут
+  const good = calm[0] ? { v: calm[0].view, s: calm[0].streets } : ride();
   roomy(good.v);
   modest(good.s);
   // дом-стена вдоль каждой стороны
@@ -564,7 +565,7 @@ test('Разные улицы у соседей и забытый узел не 
 test('Испорченная машина не проходит', () => {
   /** Настоящая поездка, в которую вмешиваемся на выходе. */
   const spoil = (word, change, steps = 3600 * 3) => {
-    const sim = createSim({ seed: 12 }),
+    const sim = createSim({ seed: 13 }),
       fake = {
         city: sim.city,
         car: null,
