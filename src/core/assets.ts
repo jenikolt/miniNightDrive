@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Assets as IAssets, MatName, Mats } from './types';
 declare global {
   interface Window {
@@ -94,7 +95,7 @@ export class Assets implements IAssets {
       g = new THREE.Group();
     g.name = n;
     if (src) {
-      const c = src.clone(true);
+      const c = clone(src); // у копии свои кости, иначе обе руки двигались бы вместе
       c.position.set(0, 0, 0);
       g.add(c);
       return g;
