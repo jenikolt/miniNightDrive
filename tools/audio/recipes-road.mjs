@@ -44,19 +44,19 @@ export const ROAD_BEDS = {
   },
   /** Мокрый асфальт: шипение воды под колёсами. */
   tyreWet: {
-    make: () => round(loop(level(read('wetRoad1'), 0.4, 0.95), 0.3, 9, 2), x => bell(lp(hp(x, 420), 5200), 1500, -3)),
+    make: () => round(loop(level(read('wetRoad1'), 0.4, 0.95), 0.3, 9, 2), x => bell(lp(hp(x, 420), 5200), 1300, -7, 0.6)),
   },
-  /** Ровный дождь по крыше. */
+  /** Ровный дождь по крыше. Середина вынута: там живёт мелодия, и тихие места песен не тонут. */
   rainRoof: {
     make: () => {
-      const d = round(loop(level(read('rainRoof'), 0.5, 0.9), 8, 13, 3), x => bell(lp(hp(x, 130), 5200), 420, 2));
+      const d = round(loop(level(read('rainRoof'), 0.5, 0.9), 8, 13, 3), x => bell(lp(hp(x, 130), 5200), 1000, -6, 0.5));
       return d;
     },
   },
   /** Отдельные капли рядом: по крыше и стеклу. */
   rainDrops: {
     make: () => {
-      const d = round(loop(level(read('rainCabin'), 0.6, 0.5), 0.6, 12.5, 2), x => lp(hp(x, 160), 5600));
+      const d = round(loop(level(read('rainCabin'), 0.6, 0.5), 0.6, 12.5, 2), x => bell(lp(hp(x, 160), 5600), 1000, -4, 0.5));
       return d;
     },
   },
