@@ -1,7 +1,8 @@
 // Проверка рук без браузера: настоящие правила, машина, мозг, движение и кожа модели. node qa/hands.mjs [--min=10] [--seed=7] [--trace=ось] [--break=…]
 // Две поездки: спокойная (занятия покоя) и с просьбами в случайный миг. Каждый кадр: рука на ободе, кожа против обода и набалдашника,
 // ладони друг против друга, скорость и ускорение запястья.
-// Просьба, до которой рука не дошла за 12 с (повороты, очередь), закрывается сама; таких не больше десятой части. --break=grip|jerk|off|idle ломает одно место: проверка обязана упасть.
+// Просьба, до которой рука не дошла за 12 с (повороты, очередь), закрывается сама; просьбы здесь идут впятеро чаще
+// живых, поэтому таких допускается до 15 %. --break=grip|jerk|off|idle ломает одно место: проверка обязана упасть.
 import esbuild from 'esbuild';
 import path from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -95,7 +96,7 @@ const rim = (x, y, z) => {
   return Math.hypot(Math.hypot(x, Y) - W.radius, Z) - W.rim;
 };
 /** Пределы. Обод обтянут кожей, подушечки мягкие: 3 мм — ещё нажим, а не дыра. */
-const LIMIT = { rim: 3.2, knob: 3.5, speed: 3.2, accel: 60, hands: -9, contact: 5, flash: 3, late: 0.1 };
+const LIMIT = { rim: 3.2, knob: 3.5, speed: 3.2, accel: 60, hands: -9, contact: 5, flash: 3, late: 0.15 };
 async function drive(minutes, seed, asks) {
   const sim = M.createSim({ seed, weather: 'rain' }),
     settings = { steady: false, music: 0.7, volume: 1 },

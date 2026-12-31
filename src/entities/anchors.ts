@@ -80,7 +80,8 @@ export class Anchors {
       kz = vec(0, 0, 1).applyQuaternion(kq),
       key = at3(CABIN.key).addScaledVector(kz, 0.028),
       vol = at3(CABIN.stereo.volume).addScaledVector(OUT, 0.002);
-    this.key = this.pinch('key', SIZE.key, kz.clone().negate(), vec(0, -1, 0).applyQuaternion(kq), 0, (s, o) => {
+    // к ключу — снаружи обода и снизу, под рычажком дворников
+    this.key = this.pinch('key', SIZE.key, vec(-0.7, 0.3, -0.65), vec(0, -1, 0).applyQuaternion(kq), 0, (s, o) => {
       o.p.copy(key);
       return (s.key - 1) * KEY_TURN;
     });
@@ -332,11 +333,12 @@ export class Anchors {
           o.p.copy(core).applyQuaternion(o.q).negate().add(at);
         },
         [
-          [-90, 90, 10],
+          [-90, 40, -55],
           [0, 0, 0],
           [0, 0, 0],
         ],
         pole,
+        1.2,
       );
     q.copy(f.q);
     const off = f.p.sub(at);

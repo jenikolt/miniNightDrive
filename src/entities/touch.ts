@@ -56,7 +56,7 @@ export class Touch {
   private on = [false, false];
   private p = vec();
   private d = vec();
-  private off = [new Spring(28), new Spring(28), new Spring(28)];
+  private off = [new Spring(27), new Spring(27), new Spring(27)];
   private t: Pose = new Float32Array(20);
   constructor(
     private s: Skeleton,
@@ -80,7 +80,7 @@ export class Touch {
       d.set(p.x * k, p.y * k, p.z)
         .normalize()
         .applyQuaternion(WHEEL.q)
-        .multiplyScalar(soft(room - g, 0.001 + room * 0.7) * share);
+        .multiplyScalar(soft(room - g, 0.001 + room * 0.5) * share);
       if (other) {
         let up = 0;
         for (let i = 0; i < mine.length; i++)

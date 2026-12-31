@@ -41,6 +41,7 @@ const SHOULDER = vec(...(CABIN.shoulder.right as unknown as [number, number, num
   SIDE = vec(1, 0, 0),
   /** Отход ладони от обода: с перелётом и до рычажка, м. */
   OFF = 0.055,
+  RING = 0.055,
   /** Что рука обхватывает: уходит сначала вдоль нормали ладони. */
   HELD = new Set(['stalk', 'knob', 'brake', 'knee']);
 export class Arm {
@@ -75,6 +76,9 @@ export class Arm {
   private near = false;
   /** К рычажку и обратно ладонь едет по ободу: сколько углу ещё пройти в начале пути. */
   private slip = 0;
+  private ring = 0;
+  /** Угол на ободе, где ладонь была в прошлом кадре. */
+  private where = 0.56;
   private wrist = 0;
   readonly rim: Anchor;
   private fly: Pose | null = null;
@@ -109,7 +113,7 @@ export class Arm {
       id: 'rim',
       rim: true,
       pose: this.rimPose,
-      at: (o, s, slip = 0) => void grip.frame(this.eff(this.phi + s.steer * side) + slip, o, this.lift, this.tilt),
+      at: (o, s, slip = 0) => void grip.frame(this.eff(this.phi + s.steer * side) + slip, o, this.lift + this.arc(), this.tilt),
     };
     this.anchor = this.rim;
     this.rim.at(this.cur, c.now);
@@ -129,6 +133,11 @@ export class Arm {
   private eff(th: number) {
     return this.t < this.T ? this.land + (th - this.land) * (0.2 + 0.8 * minjerk(this.t / this.T)) : th;
   }
+  /** Отрыв от обода при перехвате. */
+  private arc() {
+    const s = this.t / this.T;
+    return this.ring && s < 1 ? this.ring * minjerk(s / 0.4) * (1 - minjerk((s - 0.62) / 0.38)) : 0;
+  }
   get arrived() {
     return this.t >= this.T;
   }
@@ -145,15 +154,19 @@ export class Arm {
   go(a: Anchor, o: GoOptions = {}) {
     const { b, b0, v, v2, last } = this,
       was = this.anchor,
+      // перехват: ладонь огибает обод снаружи по кругу, приподнявшись, а не режет путь через руль
+      ring = !o.soft && !!was.rim && !!a.rim,
       near = !o.soft && ((a.id === 'stalk' && !!was.rim) || (was.id === 'stalk' && !!a.rim)),
-      held = this.slip * (1 - minjerk(this.t / this.T)),
-      from = (was.rim ? this.eff(this.theta) : STALK_PHI) + held,
+      // место на ободе к этому мигу уже переписано под новый хват, поэтому угол берём из прошлого кадра
+      from = this.where,
       old = this.T,
       s0 = this.t / old;
     this.anchor = a;
     this.T = o.T ?? 0.7;
     this.t = 0;
-    this.slip = near ? from - (a.rim ? this.land : STALK_PHI) : 0;
+    // срезать нельзя: прямой путь идёт сквозь обод
+    this.slip = (near ? 1 : ring ? 1 : 0) * (from - (a.rim ? this.land : STALK_PHI));
+    this.ring = 0;
     a.at(b, this.c.now, this.slip);
     a.at(b0, this.c.prev, this.slip);
     const dist = v.copy(this.cur.p).sub(b.p).length();
@@ -177,10 +190,12 @@ export class Arm {
     this.arr.copy(o.arr ?? ZERO);
     // от обода и к ободу — вдоль нормали ладони: разогнутые пальцы сходят с трубки, не цепляя её
     this.wrist = 0;
-    this.near = near;
+    // к рычажку прямо из перехвата: ладонь ещё в воздухе, пусть обходит обод как в полёте
+    this.near = near && (s0 >= 1 || was.id === 'stalk');
+    this.ring = ring ? RING : 0;
     if (!o.soft) {
       // к рычажку ладонь съезжает по ободу, не отрываясь
-      const off = near ? 0.0015 : OFF;
+      const off = near ? 0.0015 : ring ? 0 : OFF;
       this.wrist = this.near ? 0 : (o.wrist ?? 0.35);
       if (was.rim || HELD.has(was.id)) this.dep.multiplyScalar(this.near ? 0 : 0.5).addScaledVector(v.set(0, 1, 0).applyQuaternion(this.cur.q), off);
       if (a.rim || a.id === 'stalk') this.arr.multiplyScalar(this.near ? 0 : 0.5).addScaledVector(v.set(0, 1, 0).applyQuaternion(b.q), off);
@@ -197,14 +212,16 @@ export class Arm {
     this.last = dt;
     this.t += dt;
     const s = this.t / this.T;
-    this.anchor.at(b, this.c.now, this.slip * (1 - minjerk(s)));
+    const slip = this.slip * (1 - minjerk(s));
+    this.where = (this.anchor.rim ? this.eff(this.theta) : STALK_PHI) + slip;
+    this.anchor.at(b, this.c.now, slip);
     cur.p.set(this.px[0].at(s), this.px[1].at(s), this.px[2].at(s)).add(b.p);
     if (s < 1) cur.p.addScaledVector(this.dep, humpOut(s)).addScaledVector(this.arr, humpIn(s));
     qexp(v.set(this.rx[0].at(s), this.rx[1].at(s), this.rx[2].at(s)), cur.q).multiply(b.q);
     if (this.wrist && s < 1) cur.q.multiply(q.setFromAxisAngle(SIDE, this.wrist * 64 * (s * (1 - s)) ** 3));
     // в полёте кисть обходит обод и другую руку
     shape(this.balls, cur, this.elbow);
-    this.touch.clear(cur, s < 1 && !this.soft ? sstep(0.03, 0.25, s) * (1 - sstep(0.7, 0.97, s)) : 0, this.balls, this.other?.balls ?? null, dt, this.near ? 0 : 0.006);
+    this.touch.clear(cur, s < 1 && !this.soft ? sstep(0, 0.14, s) * (1 - sstep(0.7, 0.97, s)) : 0, this.balls, this.other?.balls ?? null, dt, this.near ? 0 : 0.009);
     shape(this.balls, cur, this.elbow);
     this.speed = v.copy(cur.p).sub(before.p).length() / dt;
     // пальцы

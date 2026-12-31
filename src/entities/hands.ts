@@ -44,6 +44,10 @@ export function createHands(ctx: Ctx): HandsPart {
       wipers: false,
       look: { at: vec(0, 0.9, -0.6), k: 0 },
       sill: 0,
+      over: a => {
+        const j = acts[a.side > 0 ? 'right' : 'left']?.job;
+        if (j && !j.done) j.over = true;
+      },
     },
     models = [new HandModel(ctx, 1, capsules, MID), new HandModel(ctx, -1, capsules, MID)],
     arms = [R, L];
@@ -60,7 +64,7 @@ export function createHands(ctx: Ctx): HandsPart {
   const asked: { done: () => void; t: number }[] = [],
     see: Look = {
       time: 0, upcoming: [], moving: false, steer: 0, gear: 0, handbrake: false, rain: 0, music: false,
-      stickGear: 0, brakeOn: false, wipersOn: false, onWheel: { left: true, right: true },
+      stickGear: 0, brakeOn: false, wipersOn: false, onWheel: { left: true, right: true }, settled: true,
     },
     start = (job: Job) => {
       const s = job.hand,
@@ -151,6 +155,7 @@ export function createHands(ctx: Ctx): HandsPart {
         see.stickGear = body.gear;
         see.brakeOn = c.now.brake > 0.5;
         see.wipersOn = body.wipers;
+        see.settled = st.settled;
         see.onWheel.left = holds(L);
         see.onWheel.right = holds(R);
         brain.update(dt, see, start);
@@ -173,7 +178,11 @@ export function createHands(ctx: Ctx): HandsPart {
           ctx.audio.play('wheelRub', { pos: CABIN.wheel.at, gain: Math.min(0.6, st.rub * 0.14), rate: 0.9 + rnd() * 0.2 });
         }
         c.apply();
-        for (let i = asked.length - 1; i >= 0; i--) if ((asked[i].t += dt) > PATIENCE) asked[i].done();
+        for (let i = asked.length - 1; i >= 0; i--) {
+          if ((asked[i].t += dt) <= PATIENCE) continue;
+          brain.drop(asked[i].done);
+          asked[i].done();
+        }
       },
       ask(ch: Chore) {
         return new Promise<void>(ok => {

@@ -26,6 +26,8 @@ export interface Body {
   /** Локоть левой на двери: 0 или 1. */
   sill: number;
   rnd: () => number;
+  /** Дело руки сделано, остался путь назад. */
+  over: (a: Arm) => void;
 }
 const LEAVE = vec(0.03, 0.03, 0.055),
   LAND = vec(0.0, 0.05, 0.02),
@@ -54,6 +56,7 @@ function* move(b: Body, key: StateKey, to: number, sec: number): Act {
 }
 function* back(b: Body, a: Arm, T?: number): Act {
   b.look.k = 0;
+  b.over(a);
   if (a.side > 0 && b.rest.right === 'knob') {
     if (a.anchor !== b.a.knob) a.go(b.a.knob, { T, dep: LEAVE, arr: LAND, fly: POSES.reach });
   } else if (!a.anchor.rim) b.st.home(a, T);
@@ -170,11 +173,11 @@ function* tape(b: Body, a: Arm, j: Job): Act {
   look(b, a, 0.3);
   yield* land(a, 0.98);
   sound(b, a, 'cassetteOut');
-  yield* move(b, 'cassette', 1, 0.42);
-  yield* move(b, 'cassette', 2, 0.66);
-  yield* wait(0.28);
-  yield* move(b, 'cassette', 1, 0.7);
-  yield* move(b, 'cassette', 0, 0.42);
+  yield* move(b, 'cassette', 1, 0.34);
+  yield* move(b, 'cassette', 2, 0.52);
+  yield* wait(0.18);
+  yield* move(b, 'cassette', 1, 0.52);
+  yield* move(b, 'cassette', 0, 0.34);
   sound(b, a, 'cassetteIn');
   finish(j);
   yield* wait(0.2);

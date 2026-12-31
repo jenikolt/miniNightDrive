@@ -15,6 +15,8 @@ export interface Job {
   /** Событие правил, под которое подгоняется движение. */
   id: number;
   done?: () => void;
+  /** Дело сделано, рука уже возвращается: можно начинать следующее. */
+  over?: boolean;
 }
 export interface Look {
   time: number;
@@ -30,6 +32,8 @@ export interface Look {
   brakeOn: boolean;
   wipersOn: boolean;
   onWheel: Record<Side, boolean>;
+  /** Руки не скрещены и стоят на обычных местах. */
+  settled: boolean;
 }
 /** Паузы покоя, с, и наименьший промежуток между одинаковыми занятиями. */
 export const PAUSE = [15, 60] as const,
@@ -68,17 +72,24 @@ const CHORES: Record<Chore, { hand: Side; off: boolean }> = {
 };
 /** За сколько секунд до события рука трогается с места. */
 export const LEAD = { shift: 0.72, signal: 0.42, wipers: 0.5, go: 1.5 };
+/** Сколько рука занята делом, с: на столько вперёд должен быть свободен руль. */
+const BUSY: Partial<Record<JobKind, number>> = { tape: 3.3, volume: 2.3, wipers: 1.1, brake: 2.2, key: 2, stretch: 4.4, mirror: 3.8, wipe: 5, watch: 3.4 };
 const SIDES = ['left', 'right'] as const;
 export class Brain {
   current: Record<Side, Job | null> = { left: null, right: null };
   queue: Job[] = [];
   /** Скоро или уже поворот: обе руки нужны рулю. */
   turning = false;
+  /** Секунд до ближайшего поворота. */
+  bend = 99;
   /** Что уже было: занятие → время. */
   history = new Map<IdleId, number>();
   /** Занятия подряд и число прерванных дел, для проверок. */
   log: { id: IdleId; t: number }[] = [];
   cut = 0;
+  /** Дворниками распорядился игрок: водитель не спорит, пока погода не сменится. */
+  private own: { wet: boolean } | null = null;
+  private wet = false;
   private last: IdleId | null = null;
   private quiet = 8;
   private seen: number[] = [];
@@ -92,7 +103,26 @@ export class Brain {
     return this.current.left?.kind === kind || this.current.right?.kind === kind || this.queue.some(j => j.kind === kind);
   }
   ask(c: Chore, arg: number, done: () => void) {
+    // то же самое уже ждёт очереди или рука как раз тянется — просьбы сливаются
+    const kind = c === 'handbrake' ? 'brake' : c,
+      same = this.queue.find(j => j.kind === kind) ?? [this.current.left, this.current.right].find(j => j?.kind === kind && j.done);
+    if (c === 'wipers') this.own = { wet: this.wet };
+    if (same) {
+      const old = same.done;
+      same.done = () => {
+        old?.();
+        done();
+      };
+      if (c !== 'wipers' || this.queue.includes(same)) same.arg = arg;
+      same.pri = Math.max(same.pri, 2) as Job['pri'];
+      this.queue.sort((a, b) => b.pri - a.pri);
+      return;
+    }
     this.add(c === 'handbrake' ? 'brake' : c, CHORES[c].hand, 2, CHORES[c].off, arg, 0, done);
+  }
+  /** Просьба больше не ждёт. */
+  drop(done: () => void) {
+    this.queue = this.queue.filter(j => j.done !== done);
   }
   /** Начать занятие сейчас (съёмка). */
   force(id: IdleId, t: number) {
@@ -127,8 +157,8 @@ export class Brain {
         was = current[j.hand],
         other: Side = j.hand === 'left' ? 'right' : 'left',
         o = current[other];
-      if (was && was.pri >= j.pri) continue;
-      if (this.turning && j.pri < 3) {
+      if (was && was.pri >= j.pri && !(was.over && j.pri > 0)) continue;
+      if ((this.turning || !l.settled || (l.moving && this.bend < (BUSY[j.kind] ?? 0))) && j.pri < 3) {
         if (j.pri === 0) this.queue.splice(i--, 1);
         continue;
       }
@@ -138,14 +168,16 @@ export class Brain {
         continue;
       }
       this.queue.splice(i--, 1);
-      if (was) this.cut++;
+      if (was && !was.over) this.cut++;
       current[j.hand] = j;
       start(j);
     }
   }
   private plan(dt: number, l: Look) {
     let soon = false;
+    this.bend = 99;
     for (const u of l.upcoming) {
+      if (u.kind === 'turn' && u.in > -u.sec) this.bend = Math.min(this.bend, Math.max(0, u.in));
       if (u.kind === 'turn' && u.in < 1.3 && u.in > -u.sec) soon = true;
       if (this.seen.includes(u.id)) continue;
       const take = (lead: number) => {
@@ -161,10 +193,12 @@ export class Brain {
       } else if (u.kind === 'signal' && take(LEAD.signal)) {
         if (u.dir) this.add('signal', 'left', 3, false, u.dir, u.id);
       } else if (u.kind === 'wipers' && take(LEAD.wipers)) {
-        if (!this.has('wipers')) this.add('wipers', 'right', 1, false, l.wipersOn ? 0 : 1, u.id);
+        if (!this.has('wipers') && !!u.dir !== l.wipersOn && !this.own) this.add('wipers', 'right', 1, false, u.dir ? 1 : 0, u.id);
       } else if (u.kind === 'go' && l.brakeOn && take(LEAD.go)) this.add('brake', 'right', 3, true, 0, u.id);
     }
     this.turning = l.moving && (soon || Math.abs(l.steer) > 0.75);
+    if (this.wet ? l.rain < 0.04 : l.rain > 0.1) this.wet = !this.wet;
+    if (this.own && this.own.wet !== this.wet) this.own = null;
     // расхождение с машиной: событие пропущено или время прокрутили
     const late = (k: 'gear' | 'brake' | 'wipers', bad: boolean, sec: number) => {
       this.bad[k] = bad ? this.bad[k] + dt : 0;
@@ -172,7 +206,7 @@ export class Brain {
     };
     if (late('gear', l.stickGear !== l.gear && !this.has('shift'), 0.25)) this.add('shift', 'right', 3, true, l.gear);
     if (late('brake', l.brakeOn !== l.handbrake && !this.has('brake'), l.handbrake ? 0.1 : 0.4)) this.add('brake', 'right', 3, true, l.handbrake ? 1 : 0);
-    if (late('wipers', (l.wipersOn ? l.rain < 0.04 : l.rain > 0.1) && !this.has('wipers'), 1.5)) this.add('wipers', 'right', 1, false, l.wipersOn ? 0 : 1);
+    if (late('wipers', !this.own && (l.wipersOn ? l.rain < 0.04 : l.rain > 0.1) && !this.has('wipers'), 1.5)) this.add('wipers', 'right', 1, false, l.wipersOn ? 0 : 1);
     // покой
     if (this.current.left || this.current.right || this.queue.length || this.turning) return;
     if ((this.quiet -= dt) > 0) return;

@@ -63,6 +63,12 @@ export function createCar(ctx: Ctx): Part {
       put('wiperBlade', [0.082, 0.961, -1.013], ['arm'], cabin, 'blade0'),
       put('wiperBlade', [-0.534, 0.955, -0.962], ['arm'], cabin, 'blade1'),
     ];
+  // стекло выгнуто: у каждой щётки свой наклон, чтобы она шла в 2–25 мм снаружи и не заходила в салон
+  blades.forEach((b, i) => {
+    if (!b) return;
+    b.rotation.set(-0.03, i ? 0.16 : -0.08, 0, 'YXZ');
+    b.position.addScaledVector(vec(0, 0.868, -0.5), i ? 0.005 : 0.003);
+  });
   for (const g of ['glassFront', 'glassLeft', 'glassRight']) put(g);
   /** Лампа щитка: своя яркость у своей копии материала. */
   const lamp = (root: THREE.Object3D | null | undefined, name: MatName) => {

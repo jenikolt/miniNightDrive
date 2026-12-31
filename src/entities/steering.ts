@@ -9,10 +9,10 @@ import { POSES } from './skeleton';
 export const LIMIT = { up: 130 * DEG, low: -66 * DEG, catchLow: -4 * DEG, catchTop: 104 * DEG };
 /** Наименьший угол между ладонями на ободе. */
 const APART = 48 * DEG;
-const OVER = vec(0.02, 0.05, 0.085),
-  OVER2 = vec(0.0, 0.045, 0.07),
-  BACK = vec(0.05, 0.0, 0.07),
-  BACK2 = vec(0.045, -0.005, 0.045),
+const OVER = vec(0.02, 0.055, 0.1),
+  OVER2 = vec(0.0, 0.05, 0.09),
+  BACK = vec(0.05, 0.02, 0.1),
+  BACK2 = vec(0.045, 0.01, 0.075),
   HOME = vec(0.012, 0.02, 0.05);
 export class Steering {
   /** Сколько раз переложили руку. */
@@ -22,6 +22,8 @@ export class Steering {
   private slide = { left: false, right: false };
   private path = { left: new Spring(4.5), right: new Spring(4.5) };
   private still = 0;
+  /** Поправка места посадки в полёте, рад/с. */
+  private veer = { left: 0, right: 0 };
   /** Разгон руля, рад/с². */
   private gain = 0;
   private fast = 0;
@@ -32,6 +34,11 @@ export class Steering {
     /** Рука свободна от дел: ею распоряжается руль. */
     private free: (a: Arm) => boolean,
   ) {}
+  /** Обе руки на своих местах: можно отпускать руль ради дела. */
+  get settled() {
+    for (const a of [this.R, this.L]) if (a.anchor.rim && (!a.arrived || Math.abs(a.theta - a.base) > 0.7)) return false;
+    return true;
+  }
   private key(a: Arm) {
     return a.side > 0 ? 'right' : 'left';
   }
@@ -52,7 +59,8 @@ export class Steering {
     a.phi = land - run - this.c.now.steer * a.side;
     a.loose = 0;
     this.slide[this.key(a)] = false;
-    a.go(a.rim, { T, fly: POSES.reach, dep: over ? OVER : BACK, arr: over ? OVER2 : BACK2, shut: 0.7, wrist: over ? 0.95 : 0.6 });
+    a.go(a.rim, { T, fly: POSES.reach, dep: over ? OVER : BACK, arr: over ? OVER2 : BACK2, shut: 0.7, wrist: over ? 0.95 : 0.85 });
+    this.veer[this.key(a)] = 0;
     this.swaps++;
   }
   /** Перевести руку по ободу к её обычному месту, не отрывая: пальцы ослабли. */
@@ -75,6 +83,7 @@ export class Steering {
   private hold(a: Arm) {
     if (!this.slide[this.key(a)]) return;
     this.slide[this.key(a)] = false;
+    a.land = a.theta;
     a.go(a.rim, { T: 0.2, soft: true });
   }
   /** steerEnd — куда руль придёт в этом повороте. */
@@ -96,6 +105,16 @@ export class Steering {
         wo = w * a.side,
         th = a.theta;
       if (!a.arrived || !this.free(a)) {
+        if (!a.arrived && o.anchor.rim) {
+          // вторая рука уехала не туда, куда думали: садимся чуть дальше от неё
+          const rest = Math.min(Math.abs(steerEnd - s), fast * (a.T - a.t)) * Math.sign(w) * o.side * (this.slide[this.key(o)] ? 0 : 1),
+            there = Math.PI - o.theta - rest,
+            gap = a.land - there,
+            want = o.arrived ? Math.sign(gap || 1) * Math.max(0, Math.min(2.2, (APART * 1.08 - Math.abs(gap)) * 11)) : 0;
+          this.veer[key] = damp(this.veer[key], want, 14, dt);
+          a.land += this.veer[key] * dt;
+          a.phi += this.veer[key] * dt;
+        }
         if (this.free(a) || !this.slide[key]) a.loose = damp(a.loose, 0, 12, dt);
         continue;
       }
@@ -103,7 +122,7 @@ export class Steering {
         left = up ? LIMIT.up - th : th - LIMIT.low;
       // перехват: одному из двух не хватит хода. Отпускает тот, у кого его меньше, пока второй ещё может вести
       if (winding && o.anchor.rim) {
-        const T = Math.max(0.33, Math.min(0.58, 0.26 + 0.55 / Math.max(1, fast))),
+        const T = Math.max(0.4, Math.min(0.66, 0.35 + 0.55 / Math.max(1, fast))),
           rest = Math.abs(steerEnd - s),
           // насколько уйдёт обод, пока рука летит
           run = Math.min(rest, Math.max(0, fast * T + 0.5 * this.gain * T * T)),
@@ -123,7 +142,9 @@ export class Steering {
         if (winding && left > 0.12) this.hold(a);
         else if (winding) this.glide(a, up ? LIMIT.up : LIMIT.low, dt);
         else {
-          this.glide(a, a.base + Math.max(-0.2, Math.min(0.2, wo * 0.05)), dt);
+          // чужая рука садится рядом — подвинуться
+          const room = o.anchor.rim ? Math.PI - (o.arrived ? o.theta : o.land) - APART * 0.95 : 9;
+          this.glide(a, Math.min(room, a.base + Math.max(-0.2, Math.min(0.2, wo * 0.05))), dt);
           if (Math.abs(a.theta - a.base) < 0.05 && fast < 0.3) this.hold(a);
         }
         continue;
