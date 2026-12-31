@@ -84,16 +84,43 @@ export class Roads {
       road = m('road'),
       walk = m('walk'),
       curb = m('curb');
-    this.road = new Pool(strip(n, [[-0.5, 0, 0, 1], [0.5, 0, 0, 1]]), road, { max: blocks * 3, attrs, places: ['aEnds'] });
-    this.walk = new Pool(strip(n, [[-0.5, C, 0, 1], [0.5, C, 0, 1]]), walk, { max: blocks * 4, attrs, places: ['aEnds'] });
-    this.curb = new Pool(strip(n, [[-0.5, 0, -1, 0], [-0.5, C, -1, 0], [-0.5, C, 0, 1], [0.5, C, 0, 1]]), curb, {
-      max: blocks * 4, range: far, attrs, places: ['aEnds'],
-    });
+    this.road = new Pool(
+      strip(n, [
+        [-0.5, 0, 0, 1],
+        [0.5, 0, 0, 1],
+      ]),
+      road,
+      { max: blocks * 3, attrs, places: ['aEnds'] },
+    );
+    this.walk = new Pool(
+      strip(n, [
+        [-0.5, C, 0, 1],
+        [0.5, C, 0, 1],
+      ]),
+      walk,
+      { max: blocks * 4, attrs, places: ['aEnds'] },
+    );
+    this.curb = new Pool(
+      strip(n, [
+        [-0.5, 0, -1, 0],
+        [-0.5, C, -1, 0],
+        [-0.5, C, 0, 1],
+        [0.5, C, 0, 1],
+      ]),
+      curb,
+      {
+        max: blocks * 4,
+        range: far,
+        attrs,
+        places: ['aEnds'],
+      },
+    );
     this.cross = new Patch(road, blocks * 2, 1 + 4 * (M + 1), 3 * 4 * (M + 1));
     this.corner = new Patch(walk, blocks, 4 * 2 * (M + 1) + 25, 3 * (4 * 2 * M + 24));
     this.edge = new Patch(curb, blocks, 4 * 4 * (M + 1), 3 * 4 * 4 * M, far);
     for (const [name, q] of Object.entries(this.parts)) {
       q.mesh.name = 'world:' + name;
+      q.mesh.userData.noMirror = true;
       scene.add(q.mesh);
     }
   }
@@ -124,7 +151,10 @@ export class Roads {
         continue;
       }
       this.refs.delete(s.key);
-      for (const [c, k] of [[s.a, s.axis ? 1 : 0], [s.b, s.axis ? 3 : 2]] as const) {
+      for (const [c, k] of [
+        [s.a, s.axis ? 1 : 0],
+        [s.b, s.axis ? 3 : 2],
+      ] as const) {
         const q = this.nodes.get(c.key);
         if (!q) continue;
         q.live--;
@@ -302,7 +332,7 @@ export class Roads {
     const n = yard.length;
     let mx = 0,
       mz = 0;
-    for (const p of yard) (mx += p.x / n), (mz += p.z / n);
+    for (const p of yard) ((mx += p.x / n), (mz += p.z / n));
     const m = corner.v(mx, C - 0.02, mz);
     for (const p of yard) corner.v(p.x, C - 0.02, p.z);
     for (let i = 0; i < n; i++) corner.t(m, m + 1 + ((i + 1) % n), m + 1 + i);

@@ -6,12 +6,60 @@ import { Pool, type PoolOptions, type Seen } from '../core/pool';
 /** Коробка: низ y=0, без задней грани (она у стены). */
 export function box(faces = 'xXyYZ') {
   const F: Record<string, [number[], number[][]]> = {
-      Z: [[0, 0, 1], [[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 1, 0.5], [-0.5, 1, 0.5]]],
-      z: [[0, 0, -1], [[0.5, 0, -0.5], [-0.5, 0, -0.5], [-0.5, 1, -0.5], [0.5, 1, -0.5]]],
-      X: [[1, 0, 0], [[0.5, 0, 0.5], [0.5, 0, -0.5], [0.5, 1, -0.5], [0.5, 1, 0.5]]],
-      x: [[-1, 0, 0], [[-0.5, 0, -0.5], [-0.5, 0, 0.5], [-0.5, 1, 0.5], [-0.5, 1, -0.5]]],
-      Y: [[0, 1, 0], [[-0.5, 1, 0.5], [0.5, 1, 0.5], [0.5, 1, -0.5], [-0.5, 1, -0.5]]],
-      y: [[0, -1, 0], [[-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5]]],
+      Z: [
+        [0, 0, 1],
+        [
+          [-0.5, 0, 0.5],
+          [0.5, 0, 0.5],
+          [0.5, 1, 0.5],
+          [-0.5, 1, 0.5],
+        ],
+      ],
+      z: [
+        [0, 0, -1],
+        [
+          [0.5, 0, -0.5],
+          [-0.5, 0, -0.5],
+          [-0.5, 1, -0.5],
+          [0.5, 1, -0.5],
+        ],
+      ],
+      X: [
+        [1, 0, 0],
+        [
+          [0.5, 0, 0.5],
+          [0.5, 0, -0.5],
+          [0.5, 1, -0.5],
+          [0.5, 1, 0.5],
+        ],
+      ],
+      x: [
+        [-1, 0, 0],
+        [
+          [-0.5, 0, -0.5],
+          [-0.5, 0, 0.5],
+          [-0.5, 1, 0.5],
+          [-0.5, 1, -0.5],
+        ],
+      ],
+      Y: [
+        [0, 1, 0],
+        [
+          [-0.5, 1, 0.5],
+          [0.5, 1, 0.5],
+          [0.5, 1, -0.5],
+          [-0.5, 1, -0.5],
+        ],
+      ],
+      y: [
+        [0, -1, 0],
+        [
+          [-0.5, 0, -0.5],
+          [0.5, 0, -0.5],
+          [0.5, 0, 0.5],
+          [-0.5, 0, 0.5],
+        ],
+      ],
     },
     p: number[] = [],
     n: number[] = [],
@@ -42,8 +90,66 @@ export const front = () => box('Z').translate(0, 0, -0.5);
 export function gable() {
   const s = Math.SQRT1_2;
   return geo(
-    [-0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 1, 0, -0.5, 1, 0, 0.5, 0, -0.5, -0.5, 0, -0.5, -0.5, 1, 0, 0.5, 1, 0, 0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 1, 0, -0.5, 0, -0.5, -0.5, 0, 0.5, -0.5, 1, 0, -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5],
-    [0, s, s, 0, s, s, 0, s, s, 0, s, s, 0, s, -s, 0, s, -s, 0, s, -s, 0, s, -s, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0],
+    [
+      -0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 1, 0, -0.5, 1, 0, 0.5, 0, -0.5, -0.5, 0, -0.5, -0.5, 1, 0, 0.5, 1, 0, 0.5, 0, 0.5, 0.5, 0, -0.5, 0.5,
+      1, 0, -0.5, 0, -0.5, -0.5, 0, 0.5, -0.5, 1, 0, -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5,
+    ],
+    [
+      0,
+      s,
+      s,
+      0,
+      s,
+      s,
+      0,
+      s,
+      s,
+      0,
+      s,
+      s,
+      0,
+      s,
+      -s,
+      0,
+      s,
+      -s,
+      0,
+      s,
+      -s,
+      0,
+      s,
+      -s,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0,
+    ],
     [0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 0.5, 1, 0, 0, 1, 0, 0.5, 1, 0, 0, 1, 0, 1, 1, 0, 1],
     [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 14, 16, 17],
   );
@@ -55,7 +161,16 @@ export function boxes(list: number[][], faces = 'xXyYZz') {
 export function lowTank() {
   const c = new THREE.CylinderGeometry(1.45, 1.45, 3, 10, 1, true).translate(0, 3.3, 0),
     r = new THREE.ConeGeometry(1.53, 1.2, 10, 1, true).translate(0, 5.4, 0),
-    legs = boxes([[-1, 0, -1, 0.14, 1.9, 0.14], [1, 0, -1, 0.14, 1.9, 0.14], [-1, 0, 1, 0.14, 1.9, 0.14], [1, 0, 1, 0.14, 1.9, 0.14], [0, 1.75, 0, 2.6, 0.1, 2.6]], 'xXZz');
+    legs = boxes(
+      [
+        [-1, 0, -1, 0.14, 1.9, 0.14],
+        [1, 0, -1, 0.14, 1.9, 0.14],
+        [-1, 0, 1, 0.14, 1.9, 0.14],
+        [1, 0, 1, 0.14, 1.9, 0.14],
+        [0, 1.75, 0, 2.6, 0.1, 2.6],
+      ],
+      'xXZz',
+    );
   return mergeGeometries([c, r, legs])!;
 }
 /** Повторы с цветом экземпляра: атрибут instanceColor подключается к InstancedMesh. */
@@ -68,7 +183,14 @@ export function tinted(g: THREE.BufferGeometry, m: THREE.Material, o: PoolOption
 export class Kit {
   pools: Pool[] = [];
   ready: boolean;
-  constructor(ctx: Ctx, name: string, o: PoolOptions, fallback?: { mat: MatName; geo: () => THREE.BufferGeometry }, skip: string[] = []) {
+  private colored: Pool[] = [];
+  constructor(
+    ctx: Ctx,
+    name: string,
+    o: PoolOptions,
+    fallback?: { mat: MatName; geo: () => THREE.BufferGeometry },
+    private tint: MatName[] = [],
+  ) {
     this.ready = ctx.assets.has(name);
     const bins = new Map<THREE.Material, THREE.BufferGeometry[]>();
     if (this.ready) {
@@ -76,15 +198,21 @@ export class Kit {
       root.updateMatrixWorld(true);
       root.traverse(q => {
         const m = q as THREE.Mesh;
-        if (!m.isMesh || skip.includes(m.name) || skip.includes(m.parent?.name ?? '')) return;
+        if (!m.isMesh) return;
         const g = new THREE.BufferGeometry();
-        for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
+        for (const [k, n] of [
+          ['position', 3],
+          ['normal', 3],
+          ['uv', 2],
+        ] as const) {
           const a = m.geometry.getAttribute(k),
             f = new Float32Array(m.geometry.getAttribute('position').count * n);
           if (a) for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j);
           g.setAttribute(k, new THREE.BufferAttribute(f, n));
         }
-        g.setIndex(m.geometry.index ? Array.from(m.geometry.index.array) : Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
+        g.setIndex(
+          m.geometry.index ? Array.from(m.geometry.index.array) : Array.from({ length: g.getAttribute('position').count }, (_, i) => i),
+        );
         g.applyMatrix4(m.matrixWorld);
         const mat = m.material as THREE.Material,
           l = bins.get(mat);
@@ -92,7 +220,10 @@ export class Kit {
       });
     } else if (fallback) bins.set(ctx.mats.get(fallback.mat), [fallback.geo()]);
     for (const [mat, l] of bins) {
-      const p = new Pool(l.length > 1 ? mergeGeometries(l)! : l[0], mat, o);
+      const g = l.length > 1 ? mergeGeometries(l)! : l[0],
+        c = this.tint.includes(mat.name as MatName),
+        p = c ? tinted(g, mat, o) : new Pool(g, mat, o);
+      if (c) this.colored.push(p);
       p.mesh.name = `world:${name}:${mat.name}`;
       this.pools.push(p);
       ctx.scene.add(p.mesh);
@@ -104,8 +235,8 @@ export class Kit {
   get misses() {
     return this.pools.reduce((s, p) => s + p.misses, 0);
   }
-  add(owner: string, m: THREE.Matrix4) {
-    for (const p of this.pools) p.add(owner, m);
+  add(owner: string, m: THREE.Matrix4, c?: THREE.Color) {
+    for (const p of this.pools) c && this.colored.includes(p) ? p.add(owner, m, c.r, c.g, c.b) : p.add(owner, m, 1, 1, 1);
   }
   drop(owner: string) {
     for (const p of this.pools) p.drop(owner);

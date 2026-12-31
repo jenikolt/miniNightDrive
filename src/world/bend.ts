@@ -117,11 +117,20 @@ void nightBend(inout vec3 p, inout vec3 n) {
 `;
 /** Настоящий материал художника или серый черновик с изгибом. */
 export function roadMat(m: THREE.Material): THREE.Material {
-  if (!(m as THREE.MeshLambertMaterial).isMeshLambertMaterial || m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey || m.userData.bend) return m;
+  if (
+    !(m as THREE.MeshLambertMaterial).isMeshLambertMaterial ||
+    m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ||
+    m.userData.bend
+  )
+    return m;
   const c = (m as THREE.MeshLambertMaterial).clone();
   c.color.set(m.name === 'road' ? 0x24232b : m.name === 'curb' ? 0x6a6770 : 0x3c3a42);
   c.onBeforeCompile = s => {
-    s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, bent = position;\nnightBend(bent, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bent;');
+    s.vertexShader =
+      BEND +
+      s.vertexShader
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, bent = position;\nnightBend(bent, objectNormal);')
+        .replace('#include <begin_vertex>', 'vec3 transformed = bent;');
   };
   c.customProgramCacheKey = () => 'draft-bend';
   return c;

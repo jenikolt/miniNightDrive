@@ -30,6 +30,8 @@ export function createWorld(ctx: Ctx): Part {
     stage = -1,
     dirty = true,
     warm = true,
+    /** Ближе всего к машине подобралась недостроенная часть города за поездку, м. */
+    closest = Infinity,
     px = Infinity,
     pz = Infinity;
   const car = ctx.car;
@@ -136,7 +138,7 @@ export function createWorld(ctx: Ctx): Part {
       const q = queue[i],
         n = q.b.nodes,
         d = Math.min(q.dist, Math.hypot((n[0].x + n[2].x) / 2 - fx, (n[0].z + n[2].z) / 2 - fz));
-      if (d < bd) (bd = d), (best = i);
+      if (d < bd) ((bd = d), (best = i));
     }
     now = queue.splice(best, 1)[0];
     now.state = 'work';
@@ -158,6 +160,7 @@ export function createWorld(ctx: Ctx): Part {
     world.pending = queue.length + (work ? 1 : 0);
     world.nearestPending = now?.dist ?? Infinity;
     for (const q of queue) world.nearestPending = Math.min(world.nearestPending, q.dist);
+    closest = Math.min(closest, world.nearestPending);
   }
   world.pops = 0;
   world.flush = () => {
@@ -165,6 +168,7 @@ export function createWorld(ctx: Ctx): Part {
     drain();
     survey();
     run(Infinity);
+    closest = Infinity;
     survey();
     while (stage >= 0) reveal();
     warm = false;
@@ -190,7 +194,15 @@ export function createWorld(ctx: Ctx): Part {
     world.lamps.shift(dx, dz);
   });
   // проверки: запасы и видимое
-  if (ctx.qa) (window as unknown as { __world: unknown }).__world = { roads, houses, lots, seen, stats: () => Object.fromEntries(Object.entries({ ...roads.parts, ...houses.parts }).map(([k, p]) => [k, [p.used, p.misses]])) };
+  if (ctx.qa)
+    (window as unknown as { __world: unknown }).__world = {
+      roads,
+      houses,
+      lots,
+      seen,
+      closest: () => closest,
+      stats: () => Object.fromEntries(Object.entries({ ...roads.parts, ...houses.parts }).map(([k, p]) => [k, [p.used, p.misses]])),
+    };
   return {
     update() {
       drain();
