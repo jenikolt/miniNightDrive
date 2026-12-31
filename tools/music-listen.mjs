@@ -1,8 +1,8 @@
-// Страница прослушивания проб: node tools/music-listen.mjs → qa/tmp/music/index.html (открыть двойным щелчком).
+// Страница прослушивания проб: node tools/music-listen.mjs [папка с list.txt] → qa/tmp/music/index.html (открыть двойным щелчком).
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './bundle.mjs';
-const dir = path.join(ROOT, 'qa/tmp/music'),
+const dir = path.resolve(ROOT, process.argv[2] ?? 'qa/tmp/music'),
   rows = readFileSync(path.join(dir, 'list.txt'), 'utf8').trim().split('\n').map(l => l.match(/^(\d+) «(.+?)» (.+?), (\d+) уд\/мин.*?(\d+:\d+)/));
 writeFileSync(
   path.join(dir, 'index.html'),
