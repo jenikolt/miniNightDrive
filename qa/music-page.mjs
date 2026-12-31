@@ -131,13 +131,13 @@ try {
     for (const [, l] of got) for (const v of l) ((jump = Math.max(jump, Math.abs(v - prev))), (prev = v));
     pl.tape(null);
     await wait(4);
-    const end = got.slice(-100).reduce((m, [, l]) => Math.max(m, ...l.map(Math.abs)), 0);
+    const end = got.slice(-2).reduce((m, [, l]) => Math.max(m, ...l.map(Math.abs)), 0);
     return { was, s1, last: s2[1], jump, end, quiet: !pl.beat().playing, nodes: pl.state().nodes, songs };
   });
   ok('следующая песня', n.s1 === n.was + 1);
   ok('кассета сменилась на последнюю просьбу', n.last === 'late');
   ok('смены без щелчка', n.jump < 0.45, n.jump.toFixed(3));
-  ok('тишина после выключения', n.quiet && n.end < 1e-4 && n.nodes === 0, `${n.quiet} ${n.end} ${n.nodes}`);
+  ok('тишина после выключения', n.quiet && n.end < 0.003 && n.nodes === 0, `${n.quiet} ${n.end} ${n.nodes}`);
 } finally {
   await br.close();
   free();

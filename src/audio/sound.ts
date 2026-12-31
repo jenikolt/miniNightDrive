@@ -75,7 +75,7 @@ export class Sound implements AudioApi {
     e.volume(this.vol.all, this.vol.music, this.vol.city);
   }
   private get muted() {
-    return this.vol.all <= 0 || (this.vol.music <= 0 && this.vol.city <= 0 && this.vol.all <= 0);
+    return this.vol.all <= 0;
   }
   /** Контекст работает, только когда игра видна и звук включён. */
   private sync() {
@@ -102,6 +102,7 @@ export class Sound implements AudioApi {
       this.log.push(n);
       if (this.log.length > 400) this.log.shift();
     }
+    if (n === 'keyOn' || n === 'keyOff') this.car?.key(n === 'keyOn');
     if (!this.awake) return;
     const w = DRIFT[n] ?? 0.035,
       { pos } = o,

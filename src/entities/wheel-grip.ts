@@ -26,10 +26,10 @@ export function solveElbow(shoulder: V, wrist: V, pole: V, elbow: V) {
   U.copy(pole).addScaledVector(D, -pole.dot(D)).normalize();
   return elbow.copy(shoulder).addScaledVector(D, x).addScaledVector(U, h);
 }
-/** Куда смотрит локоть у руки на руле: вниз и в сторону; наверху обода — поднимается. */
+/** Куда смотрит локоть у руки на руле: вниз и в сторону. */
 export const rimPole = (phi: number, out: V) => {
   const up = sstep(60 * DEG, 150 * DEG, phi);
-  return out.set(0.75 + up * 0.2, -0.75 + up * 0.35, 0.1);
+  return out.set(0.75 + up * 0.1, -0.75 - up * 0.1, 0.1);
 };
 const LO = -110,
   HI = 180,

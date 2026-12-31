@@ -7,6 +7,8 @@ import { damp } from '../core/anim';
 import { POSES } from './skeleton';
 /** Докуда рука ведёт обод вверх и вниз и где берётся заново. */
 export const LIMIT = { up: 130 * DEG, low: -66 * DEG, catchLow: -4 * DEG, catchTop: 104 * DEG };
+/** Наименьший угол между ладонями на ободе. */
+const APART = 36 * DEG;
 const OVER = vec(0.02, 0.05, 0.085),
   OVER2 = vec(0.0, 0.045, 0.07),
   BACK = vec(0.05, 0.0, 0.07),
@@ -39,17 +41,23 @@ export class Steering {
       // руль крутится — берёмся там, откуда есть запас хода
       th = w > 0.8 ? LIMIT.catchLow + 0.1 : w < -0.8 ? 60 * DEG : a.base;
     a.phi = th - this.c.now.steer * a.side;
+    a.land = th;
     a.loose = a.lift = 0;
     this.slide[this.key(a)] = false;
     a.go(a.rim, { T, fly: POSES.reach, arr: HOME, shut: 0.72 });
   }
-  /** Перенести хват на угол th (салон). */
-  move(a: Arm, th: number, T: number, over: boolean) {
-    a.phi = th - this.c.now.steer * a.side;
+  /** Перенести хват: рука встретит обод на угле land, пока тот уйдёт на run. */
+  move(a: Arm, land: number, T: number, over: boolean, run = 0) {
+    a.land = land;
+    a.phi = land - run - this.c.now.steer * a.side;
     a.loose = 0;
     this.slide[this.key(a)] = false;
     a.go(a.rim, { T, fly: POSES.reach, dep: over ? OVER : BACK, arr: over ? OVER2 : BACK2, shut: 0.7 });
     this.swaps++;
+  }
+  /** Перевести руку по ободу к её обычному месту, не отрывая: пальцы ослабли. */
+  slideTo(a: Arm) {
+    if (a.anchor.rim && a.arrived) this.glide(a, a.base, 0);
   }
   /** Обод скользит в пальцах, рука идёт к углу want без скачка скорости. */
   private glide(a: Arm, want: number, dt: number) {
@@ -102,7 +110,11 @@ export class Steering {
           oleft = o.onWheel && !this.slide[this.key(o)] ? (up ? o.theta - LIMIT.low : LIMIT.up - o.theta) : -1,
           span = up ? th - LIMIT.catchLow : LIMIT.catchTop - th;
         if ((rest > left || rest > oleft) && span > 0.35 && left < oleft && oleft > run * 0.85 && (left < 0.3 || oleft < run * 1.45 + 0.25)) {
-          this.move(a, (up ? LIMIT.catchLow : LIMIT.catchTop) - Math.sign(wo) * run, T, !up);
+          // ладони не ложатся друг на друга: своя — позади чужой, а не выйдет — перед ней
+          const there = Math.PI - o.theta + Math.sign(wo) * run;
+          let land = up ? Math.min(LIMIT.catchLow, there - APART) : Math.max(LIMIT.catchTop, there + APART);
+          if (land > LIMIT.up) land = there - APART;
+          this.move(a, land, T, !up && land > there, Math.sign(wo) * run);
           continue;
         }
       }
@@ -119,6 +131,11 @@ export class Steering {
       a.loose = damp(a.loose, 0, 9, dt);
       // хват увело далеко от обычного места: phi — угол, на который рука придёт, когда руль встанет прямо
       if (back && Math.abs(a.phi - a.base) > 32 * DEG && Math.abs(s) > 0.2) {
+        // руки скрещены: верхняя перелетает на свою сторону, нижняя скользит
+        if (R.theta + L.theta > Math.PI - APART * 0.7 && o.onWheel && a.theta >= o.theta) {
+          this.move(a, a.base, 0.55, true);
+          continue;
+        }
         this.glide(a, a.base, dt);
         continue;
       }

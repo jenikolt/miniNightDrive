@@ -3,7 +3,7 @@
 export type V3 = readonly [number, number, number];
 export const CABIN = {
   /** Глаза водителя. */
-  eye: [-0.36, 1.14, 0.12] as V3,
+  eye: [-0.36, 1.185, 0.1] as V3,
   /** Середина руля, радиус обода по средней линии, толщина обода, наклон: плоскость обода отклонена от вертикали верхом вперёд, радианы. */
   wheel: { at: [-0.36, 0.86, -0.36] as V3, radius: 0.185, rim: 0.015, tilt: 0.42 },
   /** Подрулевые рычажки: корень и конец в покое. Поворотник: вверх — направо, вниз — налево. */
@@ -37,7 +37,7 @@ export const BODY = { w: 1.68, l: 4.5, base: 2.6, hood: 0.94 } as const;
 export const ROAD = { curb: 0.14, lane: 3.2, laneNarrow: 2.8, parking: 2.2, corner: 6 } as const;
 /** Взгляды камеры внутри машины: поворот головы (вправо +) и наклон (вверх +), радианы; fov — вертикальный угол на широком экране. */
 export const VIEWS = {
-  road: { yaw: 0.05, pitch: -0.13, fov: 58 },
+  road: { yaw: 0.05, pitch: -0.115, fov: 58 },
   wheel: { yaw: 0, pitch: -0.55, fov: 50 },
   shifter: { yaw: 0.65, pitch: -0.75, fov: 50 },
   stereo: { yaw: 0.42, pitch: -0.42, fov: 42 },

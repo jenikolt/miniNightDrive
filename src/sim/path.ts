@@ -22,7 +22,8 @@ export const HAND = 3.75;
 /** Длина перестроения на by метров при скорости v: руль успевает, бок не тянет. */
 export const shiftLen = (by: number, v: number) => Math.max(Math.cbrt((14 * BODY.base * 60 * Math.abs(by) * v) / HAND), v * Math.sqrt((5.8 * Math.abs(by)) / 1.7), 9);
 /** Наибольшая скорость на перестроении длиной len. */
-export const shiftSpeed = (by: number, len: number) => (HAND * len ** 3) / (14 * BODY.base * 60 * Math.abs(by) + 1e-6);
+export const shiftSpeed = (by: number, len: number) =>
+  Math.min((HAND * len ** 3) / (14 * BODY.base * 60 * Math.abs(by) + 1e-6), len * Math.sqrt(2.1 / (5.8 * Math.abs(by) + 1e-6)));
 interface Shift {
   at: number;
   len: number;
@@ -238,18 +239,26 @@ function trace(start: Pose, legs: readonly (readonly [number, number])[], c?: Cr
  */
 export function arc(a: Along, near: number, b: Along, peak: number, speed: number, turn: Turn): Cross | null {
   const back = turn === 'back',
-    ramp = ((1.5 * wheel(Math.abs(peak))) / HAND) * speed,
-    lead = ((1.5 * wheel(0.075)) / HAND) * speed;
+    // путь, за который руль успевает повернуться на кривизну k
+    turnIn = (k: number) => ((1.5 * wheel(Math.abs(k))) / HAND) * speed,
+    ramp = turnIn(peak);
   let start = near,
     hold = Math.max(0.5, ((back ? Math.PI : Math.PI / 2) - Math.abs(peak) * ramp) / Math.abs(peak)),
-    swing = back ? -peak * 0.4 : 0,
+    swing = back ? -peak * 0.3 : 0,
     s = b.s0,
     side = 0,
     turned = 0;
-  const legs = (): [number, number][] =>
-      back
-        ? [[lead, swing], [ramp + lead, peak], [hold, peak], [ramp, b.dir * axisK(b, s)]]
-        : [[ramp, peak], [hold, peak], [ramp, b.dir * axisK(b, s)]],
+  // угол мал — дуги не хватает: руль не доходит до упора
+  const legs = (): [number, number][] => {
+      const top = peak * (1 + Math.min(0, hold) / 8),
+        r = turnIn(top),
+        w = turnIn(swing),
+        h = Math.max(0, hold);
+      return back
+        ? // груша: чуть вправо, петля влево, чуть вправо
+          [[w + 0.5, swing], [r + w, top], [h, top], [r + w, swing], [w + 0.5, b.dir * axisK(b, s)]]
+        : [[r, top], [h, top], [r, b.dir * axisK(b, s)]];
+    },
     run = (c?: Cross) => {
       a.at(start, p);
       trace(p, legs(), c);
@@ -271,7 +280,7 @@ export function arc(a: Along, near: number, b: Along, peak: number, speed: numbe
       c.from = start;
       c.next = b;
       c.speed = speed;
-      c.exit = ramp;
+      c.exit = back ? 1 : ramp;
       return c;
     }
     const h = 0.01,
@@ -301,8 +310,7 @@ export function arc(a: Along, near: number, b: Along, peak: number, speed: numbe
     if (Math.abs(det) < 1e-9) return null;
     const dh = (-e1 * b2 + e2 * b1) / det,
       dx = (-e2 * a1 + e1 * a2) / det;
-    hold += Math.max(-4, Math.min(4, dh));
-    if (hold < 0) hold = 0;
+    hold = Math.max(-7, hold + Math.max(-4, Math.min(4, dh)));
     if (back) swing += Math.max(-0.08, Math.min(0.08, dx));
     else start += Math.max(-8, Math.min(8, dx));
     if (Math.abs(swing) > 0.21 || !isFinite(start + hold + swing)) return null;

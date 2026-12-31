@@ -59,8 +59,17 @@ def tri_posed(p, ang, wrist=None):
     a, b = lbs(P, N, W, p.rig.pose(R))
     return a, b, UV, M
 
-SIDE = [((-.5, .45, .1), (1, .72, .45), 5, .15), ((.5, .25, -.4), (.55, .5, 1), 2.6, .3), ((0, .5, .5), (1, .85, .7), .8, .5)]
+SIDE = [((-.45, .40, -.05), (1, .72, .45), 1.5, .10), ((.5, .2, -.35), (.6, .5, 1), .9, .2), ((.1, .5, .45), (1, .85, .7), .25, .5), ((-.1, -.5, .1), (1, .9, .8), .5, .4)]
+def use_map(stem):
+    """Надеть карты на материал кожи для проверочной съёмки."""
+    m = material('skin'); m.use_nodes = True
+    t = m.node_tree
+    b = t.nodes['Principled BSDF']
+    a, q = t.nodes.new('ShaderNodeTexImage'), t.nodes.new('ShaderNodeNormalMap')
+    a.image = bpy.data.images.load(stem + '_n.png'); a.image.colorspace_settings.name = 'Non-Color'
+    t.links.new(a.outputs['Color'], q.inputs['Color']); t.links.new(q.outputs['Normal'], b.inputs['Normal'])
 def sheet_poses(path, names):
+    if arg('map'): use_map(f"{ROOT}/qa/tmp/model/{arg('map')}")
     p = BUILT['handR']
     hide_all()
     A = poses(p)

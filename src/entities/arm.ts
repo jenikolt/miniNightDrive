@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { CABIN } from '../core/layout';
 import type { Controls, State } from './controls';
-import { Fade, Spring, frame, humpIn, humpOut, qdiff, qexp, sstep, vec, type Frame, type V } from './maths';
+import { Fade, Spring, frame, humpIn, humpOut, minjerk, qdiff, qexp, sstep, vec, type Frame, type V } from './maths';
 import { POSES, Skeleton, type Pose } from './skeleton';
-import { WheelGrip, rimPole, solveElbow } from './wheel-grip';
+import { ARM, WheelGrip, rimPole, solveElbow } from './wheel-grip';
 export interface Anchor {
   id: string;
   /** Рамка запястья при данном положении предметов, в пространстве этой руки. */
@@ -47,6 +47,8 @@ export class Arm {
   lift = 0;
   /** Обычное место на ободе. */
   base = 0.5;
+  /** Угол, на котором рука встретит обод в конце пути. */
+  land = 0.5;
   anchor: Anchor;
   T = 0.01;
   t = 1;
@@ -56,6 +58,9 @@ export class Arm {
   /** Временная поза вместо позы якоря. */
   hand: Pose | null = null;
   speed = 0;
+  /** Локоть лежит на опоре: доля и место. */
+  rest = 0;
+  sill = vec();
   private soft = false;
   readonly rim: Anchor;
   private fly: Pose | null = null;
@@ -85,7 +90,7 @@ export class Arm {
       id: 'rim',
       rim: true,
       pose: this.rimPose,
-      at: (o, s) => void grip.frame(this.phi + s.steer * side, o, this.lift, this.tilt),
+      at: (o, s) => void grip.frame(this.eff(this.phi + s.steer * side), o, this.lift, this.tilt),
     };
     this.anchor = this.rim;
     this.rim.at(this.cur, c.now);
@@ -100,6 +105,10 @@ export class Arm {
   /** Угол на ободе в салоне сейчас, своё пространство. */
   get theta() {
     return this.phi + this.c.now.steer * this.side;
+  }
+  /** Пока рука летит к ободу, цель не убегает вместе с ним далеко: угол сходится к настоящему к концу пути. */
+  private eff(th: number) {
+    return this.t < this.T ? this.land + (th - this.land) * (0.2 + 0.8 * minjerk(this.t / this.T)) : th;
   }
   get arrived() {
     return this.t >= this.T;
@@ -119,6 +128,8 @@ export class Arm {
       old = this.T,
       s0 = this.t / old;
     this.anchor = a;
+    this.T = o.T ?? 0.7;
+    this.t = 0;
     a.at(b, this.c.now);
     a.at(b0, this.c.prev);
     const dist = v.copy(this.cur.p).sub(b.p).length();
@@ -137,7 +148,6 @@ export class Arm {
         acc = this.rx[i].acc(s0, old);
       this.rx[i].set(x, (x - v2.getComponent(i)) / last + (acc * last) / 2, acc, T);
     }
-    this.t = 0;
     this.soft = !!o.soft;
     this.dep.copy(o.dep ?? ZERO);
     this.arr.copy(o.arr ?? ZERO);
@@ -159,24 +169,37 @@ export class Arm {
     qexp(v.set(this.rx[0].at(s), this.rx[1].at(s), this.rx[2].at(s)), cur.q).multiply(b.q);
     this.speed = v.copy(cur.p).sub(before.p).length() / dt;
     // пальцы
-    if (this.anchor.rim) this.grip.pose(this.theta, this.loose, this.rimPose);
+    if (this.anchor.rim) this.grip.pose(this.eff(this.theta), this.loose, this.rimPose);
     const pose = this.hand ?? (this.fly && s < this.shut ? this.fly : this.anchor.pose),
       w = s < 1 ? 17 : 24;
     for (let i = 0; i < 20; i++) {
       const p = this.springs[i];
       p.w = w;
-      this.fingers[i] = p.step(pose[i] + this.extra[i], dt);
+      // жесты поверх хвата идут без пружины: удар пальца приходится точно на долю
+      this.fingers[i] = p.step(pose[i], dt) + this.extra[i];
     }
     this.skel.set(this.fingers);
     // локоть и плечо
-    if (this.anchor.rim) rimPole(this.theta, v);
+    if (this.anchor.rim) rimPole(this.eff(this.theta), v);
     else v.copy(this.anchor.pole ?? DOWN);
     for (let i = 0; i < 3; i++) v.setComponent(i, this.pole[i].step(v.getComponent(i), dt));
     // плечо тянется за рукой и дышит
     v2.copy(cur.p).sub(SHOULDER);
-    const far = 0.05 + 0.2 * sstep(0.42, 0.72, v2.length());
+    const reach = sstep(0.5, 0.75, v2.length()),
+      far = 0.05 + 0.2 * reach;
+    // далёкая точка: плечо опускается и уходит вбок, чтобы рукав не закрывал дорогу
+    v2.x += reach * 0.3;
+    v2.y -= reach * 0.42;
     for (let i = 0; i < 3; i++) this.shoulder.setComponent(i, this.sh[i].step(SHOULDER.getComponent(i) + v2.getComponent(i) * far + wobble.getComponent(i), dt));
     solveElbow(this.shoulder, cur.p, v, this.elbow);
+    if (this.rest > 0.001) {
+      // локоть на двери: предплечье от запястья к опоре, плечо подтягивается следом
+      v.copy(this.sill).sub(cur.p).normalize();
+      v2.copy(this.elbow).sub(cur.p).normalize().lerp(v, this.rest).normalize();
+      this.elbow.copy(cur.p).addScaledVector(v2, ARM.fore);
+      v.copy(this.shoulder).sub(this.elbow).normalize();
+      this.shoulder.copy(this.elbow).addScaledVector(v, ARM.upper);
+    }
     // предплечье: ось от запястья к локтю, крен берёт у кисти
     v.set(0, 0, 1).applyQuaternion(cur.q);
     v2.copy(this.elbow).sub(cur.p).normalize();

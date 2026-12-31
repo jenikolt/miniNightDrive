@@ -95,7 +95,7 @@ class Chain {
       D = DISTRICT[this.district],
       styles = { ...D.styles };
     if (left && styles[left.style]) styles[left.style]! *= 1 + D.keep;
-    const scene = this.scene(maxW, x, z),
+    const scene = corner ? null : this.scene(maxW, x, z), // у самого угла не встать
       style = scene === 'hotel' ? (this.district === 'lanes' ? 'tile' : r.pick(['concrete', 'brick'] as const)) : r.weigh(styles)!,
       S = STYLE[style],
       // высота тянется за соседом; башня среди низких домов — редкое событие
@@ -139,6 +139,7 @@ class Chain {
     return (this.left = look);
   }
   private scene(maxW: number, x: number, z: number): SceneId | null {
+    if (!this.left) return null;
     if (maxW > 12 && this.r.chance(SPECIAL.hotel.p * (this.district === 'lanes' ? 0.4 : 1)) && this.recent.special('hotel', x, z)) return 'hotel';
     if (maxW > 8.7 && this.r.chance(SPECIAL.konbini.p) && this.recent.special('konbini', x, z)) return 'konbini';
     return null;

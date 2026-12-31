@@ -36,7 +36,7 @@ const vec3 DIALC = vec3( ${f(CABIN.dials[0])}, ${f(CABIN.dials[1])}, ${f(CABIN.d
 export const CABIN_VERT = vert(/* glsl */ `varying vec3 vNO;`, /* glsl */ `vNO = normal;`);
 /** uKind.x — рисунок: 0 пластик, 1 кожа руля, 2 ткань сиденья, 3 потолок, 4 кожа рук, 5 рукав, 6 металл, 7 краска, 8 светится, 9 бумага, 10 ковёр. y — блеск, z — сила рисунка, w — свечение. */
 export const CABIN_FRAG = /* glsl */ `${FRAG_HEAD}
-varying vec3 vNO; uniform vec4 uKind; uniform sampler2D tCity, tSkin; uniform vec4 uSkin; uniform mat4 projectionMatrix;
+varying vec3 vNO; uniform vec4 uKind; uniform sampler2D tCity, tSkin, tSkinA; uniform vec4 uSkin; uniform mat4 projectionMatrix;
 ${CABIN_LIGHT}
 /* отражение того, что видно за стеклом: луч попадает в кадр города */
 vec3 glassy( vec3 R, float lod ) {
@@ -46,18 +46,18 @@ vec3 glassy( vec3 R, float lod ) {
 }
 float ggx( float nh, float a ) { float a2 = a * a, k = nh * nh * ( a2 - 1.0 ) + 1.0; return a2 / ( 3.1416 * k * k ); }
 void main() {
-  vec3 toV = cameraPosition - vP; float d = length( toV ); vec3 V = toV / d, N = normalize( gl_FrontFacing ? vN : -vN ), alb = baseColor().rgb;
+  vec3 toV = cameraPosition - vP; float d = length( toV ); vec3 V = toV / d, N = normalize( gl_FrontFacing ? vN : -vN + 1e-6 ), alb = baseColor().rgb;
   float kind = floor( uKind.x + 0.5 ), rough = roughness, gloss = uKind.y;
   /* рисунок — от координат модели: едет вместе с предметом */
   vec3 an = abs( vNO ), o = vO; vec2 u = an.y > max( an.x, an.z ) ? o.xz : an.x > an.z ? o.zy : o.xy; float px = length( fwidth( u ) ); vec3 T1 = normalize( cross( N, vec3( 0.31, 0.2, 0.93 ) ) ), T2 = cross( N, T1 );
   vec2 b = vec2( 0.0 ); float cav = 1.0;
   if ( kind == 0.0 || kind == 1.0 ) { float s = kind == 1.0 ? 5.5 : 4.2, k = 1.0 / ( 1.0 + px * s * 700.0 ); vec4 g = texture2D( tN, u * s ), g2 = texture2D( tN, u * s * 2.7 + 0.3 ); b = ( vec2( g.b, g2.b ) - 0.5 ) * uKind.z * k; alb *= 1.0 + ( g.b - 0.5 ) * uKind.z * k; rough = clamp( rough + ( texture2D( tN, u * 1.7 ).r - 0.5 ) * 0.22, 0.1, 1.0 ); }
   else if ( kind == 2.0 || kind == 5.0 ) { /* ткань: саржа и ворс */
-    float s = kind == 2.0 ? 700.0 : 1100.0, k = 1.0 / ( 1.0 + px * s * 1.2 ); float w = sin( ( u.x + u.y ) * s ) * 0.5 + sin( ( u.x - u.y ) * s * 0.5 ) * 0.25; vec4 g = texture2D( tN, u * 3.1 ); alb *= ( 0.82 + 0.36 * g.r ) * ( 1.0 + w * 0.35 * k ); b = vec2( w, g.b - 0.5 ) * uKind.z * vec2( k, 1.0 ); }
+    float s = kind == 2.0 ? 2000.0 : 3000.0, k = smoothstep( 1.4, 0.3, px * s ); float w = sin( ( u.x + u.y ) * s ) * 0.5 + sin( ( u.x - u.y ) * s * 0.5 ) * 0.25; vec4 g = texture2D( tN, u * 3.1 ); alb *= ( 0.82 + 0.36 * g.r ) * ( 1.0 + w * 0.35 * k ); b = vec2( w, g.b - 0.5 ) * uKind.z * vec2( k, 1.0 ); }
   else if ( kind == 3.0 || kind == 10.0 ) { vec4 g = texture2D( tN, u * 9.0 ); alb *= 0.8 + 0.4 * g.b; b = ( g.bg - 0.5 ) * uKind.z / ( 1.0 + px * 900.0 ); }
   else if ( kind == 4.0 ) { /* кожа: поры, пятна крови под кожей */
     vec4 g = texture2D( tN, u * 11.0 ), g2 = texture2D( tN, u * 4.0 + 0.4 ); float k = 1.0 / ( 1.0 + px * 2600.0 ); b = ( vec2( g.b, texture2D( tN, u.yx * 11.0 + 0.2 ).b ) - 0.5 ) * 0.34 * uKind.z * k; alb *= mix( vec3( 1.0 ), vec3( 1.06, 0.88, 0.84 ), smoothstep( 0.35, 0.75, g2.r ) ) * ( 0.94 + 0.12 * g2.g ); rough = clamp( rough + ( g.b - 0.5 ) * 0.25 * k, 0.2, 0.9 );
-    if ( uSkin.x > 0.0 ) { vec3 m = texture2D( tSkin, vU ).xyz * 2.0 - 1.0; vec3 dp1 = dFdx( vP ), dp2 = dFdy( vP ); vec2 du1 = dFdx( vU ), du2 = dFdy( vU ); vec3 p2 = cross( dp2, N ), p1 = cross( N, dp1 ), T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y; float im = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-20 ) ); N = normalize( T * im * m.x * uSkin.x + B * im * m.y * uSkin.x + N * m.z ); cav = clamp( 1.0 - length( m.xy ) * 0.5, 0.6, 1.0 ); } }
+    if ( uSkin.x > 0.0 ) { vec3 m = texture2D( tSkin, vU ).xyz * 2.0 - 1.0; vec3 dp1 = dFdx( vP ), dp2 = dFdy( vP ); vec2 du1 = dFdx( vU ), du2 = dFdy( vU ); vec3 p2 = cross( dp2, N ), p1 = cross( N, dp1 ), T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y; float im = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-20 ) ); N = normalize( T * im * m.x * uSkin.x + B * im * m.y * uSkin.x + N * m.z ); cav = mix( 1.0, texture2D( tSkinA, vU ).r, 0.6 ); } }
   else if ( kind == 6.0 ) rough = clamp( rough + ( texture2D( tN, u * 6.0 ).r - 0.5 ) * 0.15, 0.05, 1.0 );
   else if ( kind == 7.0 ) { vec3 h = vec3( texture2D( tN, u * 1.3 ).r ); alb *= 0.9 + 0.2 * h; }
   N = normalize( N + T1 * b.x + T2 * b.y );
@@ -92,8 +92,12 @@ void main() {
   c += glassy( R, 1.5 + rough * 5.0 ) * F * open0 * gloss + spec * gloss * cav;
   if ( kind == 7.0 && out0 ) { /* капот: капли собирают огни */
     float dr = smoothstep( 0.60, 0.70, texture2D( tN, u * 4.0 ).b ) * aWET; c += dr * glassy( normalize( R + vec3( b * 3.0, 0.0 ).xzy + ( texture2D( tN, u * 9.0 ).rgb - 0.5 ) * 0.5 ), 2.0 ) * 0.10; }
-  c += emissive + alb * uKind.w;
-  gl_FragColor = vec4( c, 1.0 );
+  #ifdef USE_MAP
+    { vec3 m = texture2D( map, vMapUv ).rgb; c += emissive * m * m * 1.7; }
+  #else
+    c += emissive + alb * uKind.w;
+  #endif
+  gl_FragColor = vec4( clamp( c, 0.0, 20.0 ), 1.0 );
 }`;
 /** Зеркало заднего вида: картинка камеры назад. */
 export const REAR_FRAG = /* glsl */ `${FRAG_HEAD}
@@ -132,10 +136,10 @@ void main() {
   if ( side ) g = vec2( vP.z, vP.y - 0.95 ); else { vec3 q = vP - GB; g = vec2( q.x, dot( q, GU ) ); age = wiped( g ); }
   vec2 gf = g; if ( side ) { /* на ходу вода по бокам уходит назад */ gf = vec2( g.x * 0.96 - g.y * uFlow.y, g.y + g.x * uFlow.y ); }
   float R = uGl.x; vec4 n = vec4( 0.0 ), q;
-  q = beads( gf, 0.013, 0.10 + 0.34 * R, age, 17.0 ); n = q;
+  q = beads( gf, 0.015, 0.08 + 0.26 * R, age, 17.0 ); n = q;
   q = beads( gf + 3.1, 0.026, 0.05 + 0.42 * R, age, 13.0 ); if ( q.z > n.z ) n = q;
   #if LEVEL > 1
-    q = beads( gf + 7.7, 0.0075, 0.10 + 0.40 * R, age, 9.0 ); if ( q.z > n.z ) n = q;
+    q = beads( gf + 7.7, 0.0085, 0.05 + 0.20 * R, age, 9.0 ); if ( q.z > n.z ) n = q;
     q = beads( gf + 1.7, 0.041, 0.24 * R, age, 7.0 ); if ( q.z > n.z ) n = q;
   #endif
   q = runner( gf, 0.052, 0.55 * R, age, 1.0 ); if ( q.z > n.z ) n = q;
@@ -152,9 +156,9 @@ void main() {
     float l = clamp( length( n.xy ), 0.0, 1.0 ), bend = l * ( 0.55 + 0.45 * l * l ); vec2 dn = n.xy / max( l, 1e-3 ) * bend;
     /* в капле город перевёрнут и мельче */
     vec2 at = su - dn * vec2( 0.13, 0.24 ) + vec2( 0.0, 0.02 ); at = 0.5 + ( at - 0.5 ) * 0.98; at = clamp( at, vec2( 0.02, 0.05 ), vec2( 0.98 ) );
-    vec3 c = textureLod( tCity, at, LEVEL > 1 ? 1.6 : 1.2 ).rgb * 1.15 + soft * 0.12; c *= 1.0 - 0.72 * smoothstep( 0.62, 1.0, l ) * ( 0.65 + 0.35 * dn.y );
+    vec3 c = textureLod( tCity, at, LEVEL > 1 ? 1.6 : 1.2 ).rgb * 1.15 + soft * 0.12; c *= 1.0 - 0.80 * smoothstep( 0.45, 1.0, l ) * ( 0.65 + 0.35 * dn.y );
     /* блик ближайшей лампы */
-    for ( int i = 0; i < 2; i ++ ) { vec3 L = normalize( uLP[ i ].xyz - vP ); vec2 lp = side ? vec2( L.z, L.y ) : vec2( L.x, dot( L, GU ) ); c += uLC[ i ].rgb * smoothstep( 0.34, 0.05, length( n.xy - lp * 0.75 ) ) * 0.9; }
+    for ( int i = 0; i < 2; i ++ ) { vec3 L = normalize( uLP[ i ].xyz - vP ); vec2 lp = side ? vec2( L.z, L.y ) : vec2( L.x, dot( L, GU ) ); c += uLC[ i ].rgb * smoothstep( 0.34, 0.05, length( n.xy - lp * 0.75 ) ) * 0.7 * smoothstep( 0.0012, 0.0035, n.w ); }
     o = o * ( 1.0 - n.z ) + vec4( c, 1.0 ) * n.z;
   }
   /* в стекле чуть видны приборы */

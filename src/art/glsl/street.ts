@@ -13,7 +13,7 @@ uniform vec4 uKind;
 void main() {
   vec3 toV = cameraPosition - vP; float d = length( toV ); vec3 V = toV / d, N = normalize( gl_FrontFacing ? vN : -vN );
   vec3 alb = baseColor().rgb, c;
-  if ( uKind.w > 0.001 ) c = alb * uKind.w + emissive;
+  if ( uKind.w > 0.001 ) c = ( alb * uKind.w + emissive ) * ( aPASS.x > 0.5 ? 2.2 : 1.0 );
   else {
     vec3 q = abs( N ); vec2 u = q.y > max( q.x, q.z ) ? vP.xz : q.x > q.z ? vP.zy : vP.xy; float fw = fwidth( u.x ) + fwidth( u.y );
     vec4 n = texture2D( tN, u * 0.23 ), n2 = texture2D( tN, u * vec2( 1.1, 0.35 ) );
@@ -54,7 +54,7 @@ void main() {
   }
   /* сердцевина трубки белее края */
   float core = smoothstep( 0.55, 1.0, m.r );
-  vec3 e = ( mix( a, a + 0.22, core ) * m.r * 2.6 + vec3( 1.0, 0.95, 0.88 ) * m.g * 1.5 + b * m.b * 1.05 ) * k * uA[${3}].w;
+  vec3 e = ( mix( a, a + 0.22, core ) * m.r * 2.6 + vec3( 1.0, 0.95, 0.88 ) * m.g * 1.5 + b * m.b * 1.05 ) * k * uA[${3}].w * ( aPASS.x > 0.5 ? 3.6 : 1.0 );
   vec3 face = vec3( 0.030, 0.030, 0.036 ) * ( streetLight( vP, N, 0.3 ) + 0.4 * aGLOW ) + streetHue( vP.xz + N.xz * 4.0, 2.0 ) * 0.012;
   /* мокрый воздух съедает яркость медленнее, чем форму */
   vec3 c = face + e; float f = fogK( d ); c = mix( c, fogTone( vP, -V ) + e * 0.35, f );
@@ -66,12 +66,12 @@ export const SHOP_FRAG = /* glsl */ `${FRAG_HEAD}
 varying vec2 vQ; flat varying vec4 vSz, vLk; uniform sampler2D tShops; uniform float uShops;
 float box( vec2 p, vec2 c, vec2 h, float a ) { vec2 q = abs( p - c ) - h; return smoothstep( a, -a, max( q.x, q.y ) ); }
 /* полки с товаром: g — координаты, м */
-vec3 goods( vec2 g, float s ) { vec2 q = g / vec2( 0.11, 0.42 ); vec2 i = floor( q ), f = fract( q ); vec3 h = h23( i + s ); float body = step( abs( f.x - 0.5 ), 0.36 + 0.1 * h.x ) * step( f.y, 0.45 + 0.4 * h.y ) * step( 0.08, f.y ); vec3 k = 0.35 + 0.65 * cos( 6.283 * ( h.z + vec3( 0.0, 0.33, 0.67 ) ) ) * 0.6; return mix( vec3( 0.20 ), max( k, 0.06 ), body ) * ( 0.75 + 0.5 * f.y ) + step( f.y, 0.07 ) * 0.35; }
+vec3 goods( vec2 g, float s ) { vec2 q = g / vec2( 0.11, 0.42 ); vec2 i = floor( q ), f = fract( q ); vec3 h = h23( i + s ); float body = step( abs( f.x - 0.5 ), 0.36 + 0.1 * h.x ) * step( f.y, 0.45 + 0.4 * h.y ) * step( 0.08, f.y ); vec3 k = 0.45 + 0.35 * cos( 6.283 * ( h.z + vec3( 0.0, 0.33, 0.67 ) ) ); return mix( vec3( 0.20 ), max( k, 0.06 ), body ) * ( 0.75 + 0.5 * f.y ) + step( f.y, 0.07 ) * 0.35; }
 void main() {
   vec3 toV = cameraPosition - vP; float d = length( toV ); vec3 V = toV / d, N = normalize( vN ), R3 = normalize( cross( vec3( 0.0, 1.0, 0.0 ), N ) );
   float W = vSz.x, H = vSz.y, kind = floor( vLk.x + 0.5 ), on = vLk.z, s = vSz.w, x = vQ.x, y = vQ.y, a = max( fwidth( x ), fwidth( y ) ) * 0.8; vec3 h = h23( vec2( s * 0.017, s * 0.0031 + 4.0 ) );
   vec3 wall = mix( vec3( 0.16, 0.12, 0.10 ), vec3( 0.20, 0.21, 0.24 ), step( 0.5, h.x ) ) * ( 0.5 + 0.6 * vLk.y ) * ( 0.7 + 0.5 * texture2D( tN, vQ * 0.3 + h.xy ).r );
-  vec3 E = streetLight( vP + N * 0.05, N, 0.35 ) + aGLOW * 0.10 + headlight( vP, N ), c = wall * E, r = vec3( dot( -V, R3 ), -V.y, max( dot( V, N ), 0.04 ) );
+  vec3 E = streetLight( vP + N * 0.05, N, 0.12 ) + aGLOW * 0.10 + aHOR * 0.2 + headlight( vP, N ), c = wall * E, r = vec3( dot( -V, R3 ), -V.y, max( dot( V, N ), 0.04 ) );
   /* проём: низ, верх, поля; цвет и сила света внутри, глубина */
   vec4 o = vec4( 0.35, 0.25, 0.45, H - 0.75 ); vec3 lamp = vec3( 1.0, 0.82, 0.58 ); float pw = 1.0, deep = 3.2, mull = 1.6, door = 0.0, dark = 0.0, frost = 0.0;
   if ( kind < 0.5 ) { lamp = mix( vec3( 1.0, 0.78, 0.50 ), vec3( 0.95, 0.95, 0.88 ), step( 0.55, h.y ) ); pw = 1.25; }
@@ -89,18 +89,13 @@ void main() {
     vec3 g;
     if ( dark > 0.5 ) { /* роллета */ float w = abs( fract( y / 0.085 ) - 0.5 ); g = mix( vec3( 0.20, 0.21, 0.23 ), vec3( 0.24, 0.20, 0.17 ), h.y ) * ( mix( 0.55 + 0.9 * w, 1.0, clamp( a * 14.0, 0.0, 1.0 ) ) ) * ( 0.7 + 0.5 * texture2D( tN, vQ * 0.17 + h.yz ).g ) * E; }
     else {
-      vec3 p = vec3( x - W * 0.5, y, 0.0 ), hi = vec3( W * 0.5 + 0.2, H - 0.35, deep ), lo = vec3( -W * 0.5 - 0.2, 0.0, 0.0 ), t3 = ( mix( lo, hi, step( 0.0, r ) ) - p ) / ( r + sign( r ) * 1e-4 + 1e-5 );
-      float t = min( t3.x, min( t3.y, t3.z ) ); vec3 w = p + r * t; vec3 al = vec3( 0.55, 0.50, 0.44 );
-      if ( t == t3.z ) {
-        if ( uShops > 0.5 ) { float ix = kind < 0.5 ? floor( h.z * 4.0 ) : kind < 1.5 ? 4.0 : kind < 2.5 ? 5.0 : kind < 4.5 ? 6.0 : 7.0; vec2 q = vec2( ( w.x - lo.x ) / ( hi.x - lo.x ), w.y / hi.y ); q.x = fract( q.x * max( 1.0, floor( W / 5.0 + 0.5 ) ) ); al = textureLod( tShops, ( vec2( mod( ix, 4.0 ), 1.0 - floor( ix / 4.0 ) ) + clamp( q, 0.01, 0.99 ) ) / vec2( 4.0, 2.0 ), clamp( log2( a * 90.0 ), 0.0, 5.0 ) ).rgb; al = al * al * 1.7; }
-        else al = kind < 2.5 ? goods( w.xy + s, s ) : al * ( 0.8 + 0.3 * step( 0.5, fract( w.x * 0.4 ) ) );
-      } else if ( t == t3.y ) al = r.y > 0.0 ? vec3( 0.7 ) : vec3( 0.30, 0.26, 0.22 ) * ( 0.8 + 0.4 * step( 0.5, fract( ( floor( w.x / 0.5 ) + floor( w.z / 0.5 ) ) * 0.5 ) ) );
-      else al = kind < 1.5 ? goods( w.zy + s, s + 3.0 ) : al;
-      /* ряды ламп под потолком */
-      float up = step( 0.0, r.y ) * step( t3.y, min( t3.x, t3.z ) ); float tube = up * step( abs( fract( w.z / 1.4 ) - 0.5 ), 0.10 ) * step( abs( fract( w.x / 1.8 ) - 0.5 ), 0.38 );
-      g = lamp * ( al * ( 0.55 + 0.45 * w.y / H ) * ( 1.15 - 0.5 * w.z / deep ) + tube * 2.4 );
+      if ( uShops > 0.5 ) { /* снимок лавки стоит за стеклом: при движении сдвигается */
+        float ix = kind < 0.5 ? floor( h.z * 4.99 ) : kind < 1.5 ? 4.0 : kind < 2.5 ? 5.0 : kind < 3.5 ? 7.0 : 6.0; if ( ix == 4.0 && kind < 0.5 ) ix = 7.0;
+        float wt = min( W - 0.2, 5.4 ), n0 = max( 1.0, floor( W / 5.4 + 0.5 ) ); wt = W / n0; vec2 q = vec2( x, y ) + clamp( r.xy / r.z, -1.6, 1.6 ) * vec2( 1.1, 0.7 ); float cu = q.x / wt; vec2 f = vec2( fract( cu ), clamp( q.y / ( H - 0.35 ), 0.02, 0.98 ) ); if ( mod( floor( cu ), 2.0 ) > 0.5 ) f.x = 1.0 - f.x; f.x = clamp( f.x, 0.01, 0.99 );
+        vec3 al = textureGrad( tShops, ( vec2( mod( ix, 4.0 ), 1.0 - floor( ix / 4.0 ) ) + f ) / vec2( 4.0, 2.0 ), vec2( a * 0.25 / wt, 0.0 ), vec2( 0.0, a * 0.5 / H ) ).rgb; g = al * al * mix( vec3( 1.0 ), lamp, 0.35 ) * ( aPASS.x > 0.5 ? 2.6 : 1.5 );
+      } else g = lamp * goods( vec2( x, y ) + r.xy / r.z, s ) * 0.8;
       /* силуэты у стекла: товар на подоконнике, люди внутри */
-      vec3 pf = p + r * ( 0.45 / r.z ); float sx = floor( pf.x / 0.7 ), sh = h21( vec2( sx, s ) ), item = step( 0.35, sh ) * smoothstep( 0.03 + a, 0.0, length( max( abs( vec2( fract( pf.x / 0.7 ) * 0.7 - 0.35, pf.y - o.z - 0.02 ) ) - vec2( 0.10 + 0.13 * fract( sh * 7.0 ), 0.25 + 0.75 * fract( sh * 13.0 ) ), 0.0 ) ) - 0.03 ); if ( kind < 0.5 ) g = mix( g, lamp * ( 0.10 + 0.25 * h23( vec2( sx, s ) ) ), item );
+      vec2 pf = vec2( x - W * 0.5, y ) + r.xy * ( 0.45 / r.z ); float sx = floor( pf.x / 0.7 ), sh = h21( vec2( sx, s ) ), item = step( 0.35, sh ) * smoothstep( 0.03 + a, 0.0, length( max( abs( vec2( fract( pf.x / 0.7 ) * 0.7 - 0.35, pf.y - o.z - 0.02 ) ) - vec2( 0.10 + 0.13 * fract( sh * 7.0 ), 0.25 + 0.75 * fract( sh * 13.0 ) ), 0.0 ) ) - 0.03 ); if ( kind < 0.5 ) g = mix( g, lamp * ( 0.06 + 0.10 * h23( vec2( sx, s ) ) ), item * 0.9 );
       g = mix( g, lamp * ( 0.42 + 0.3 * y / H ), frost ) * pw * max( on, kind > 2.5 ? 0.6 : 0.0 );
       float NV = max( dot( N, V ), 0.0 ), fr = 0.04 + 0.7 * pow( 1.0 - NV, 4.0 ); vec3 rd = reflect( -V, N ); g = mix( g, skyTone( vec3( rd.x, abs( rd.y ), rd.z ) ) + streetHue( vP.xz + rd.xz * 10.0, 1.5 ) * 0.25, fr );
       float m = abs( mod( x - o.x, mull ) ); m = min( m, mull - m ); m = min( m, min( min( x - o.x, W - o.y - x ), min( y - o.z, o.w - y ) ) ); if ( kind > 1.5 && kind < 2.5 || kind > 4.5 && kind < 5.5 ) m = min( m, abs( mod( y - o.z + 0.2, 0.4 ) - 0.2 ) );

@@ -6,8 +6,8 @@ import { bundle, ROOT } from '../tools/bundle.mjs';
 import { attach, slot } from '../tools/page.mjs';
 export const SR = 44100;
 /** Открыть игру со звуком и дождаться всех наборов. fn(page) — сама проверка. */
-export async function open(fn, { quality = 1, query = '' } = {}) {
-  const built = await bundle({ only: ['audio'] }),
+export async function open(fn, { quality = 1, query = '', only = ['audio'] } = {}) {
+  const built = await bundle({ only }),
     free = await slot();
   let b;
   try {

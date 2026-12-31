@@ -28,7 +28,15 @@ def dashboard(p):
         return z - .075 * k * (1 if z > -.8 else 0), y - .020 * k
     r, n = .022, pick(3, 6)
     top = [(-.98, .966), (-.86, .9735), (-.72, .9745), (-.60, .9705), *map(tuple, bend([(-.60, .9705, 0), (-.540, .962, 0), (-.541, .916, 0), (-.604, .902, 0)], r, n)[1:-1, :2]), (-.604, .902)]
-    tosee(p, 'dash', across(top, X, end), (0, 1.3, 0))
+    # верх разрезан: в проёме стоит козырёк приборов, за ним — только спина торпедо
+    XL, XR = -.547, -.173
+    for xs, xe in ((np.r_[X[X < XL - .02], XL], XL), (np.r_[XR, X[X > XR + .02]], XR)):
+        R = across(top, xs, end)
+        tosee(p, 'dash', R, (0, 1.3, 0))
+        q = R[-1 if xe == XL else 0]
+        p.add(q, [list(range(len(q))) if xe == XR else list(range(len(q)))[::-1]], 'dash')
+        p.add(q, [list(range(len(q))) if xe == XL else list(range(len(q)))[::-1]], 'dash')
+    tosee(p, 'dash', across([(-.98, .966), (-.86, .9735), (-.72, .9745)], np.linspace(XL, XR, 4), end), (0, 1.3, 0))
     tosee(p, 'dashHard', across([(-.604, .902), (-.606, .860), (-.604, .814)], X, end))
     lower = [(-.604, .814), *map(tuple, bend([(-.604, .814, 0), (-.592, .804, 0), (-.588, .700, 0), (-.612, .600, 0), (-.700, .540, 0)], .030, n)[1:-1, :2]), (-.72, .535), (-.95, .47)]
     tosee(p, 'dash', across(lower, X, end))
@@ -38,15 +46,20 @@ def dashboard(p):
         s = [(-.0055, 0), (-.0045, .0075), (.0045, .0075), (.0055, 0)]
         p.loft('dashTrim', [[(x, .8255 + u, end(x, -.606, .82)[0] + .001 + v) for u, v in s] for x in xs], False, False, closed=False)
     # козырёк приборов: арка с толстой мягкой губой
-    m = pick(16, 32)
-    T = np.linspace(0, PI, m + 1)
+    m = pick(22, 44)
+    def even(w, h):
+        t = np.linspace(0, PI, 2001)                                                                    # точки арки через равный шаг по длине
+        x, y = w * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** (2 / 4.2), h * np.sin(t).clip(0) ** (2 / 4.2)
+        L = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
+        return np.interp(np.linspace(0, L[-1], m + 1), L, t)
     def arch(w, h, y0, z, back=0.0):
-        c, s = np.cos(T), np.sin(T)
+        T = even(.18, .14)
+        c, s = np.cos(T), np.sin(T).clip(0)
         e = 2 / 4.2
         x, y = w * np.sign(c) * np.abs(c) ** e, h * np.abs(s) ** e
         return np.stack([-.36 + x, y0 + y, z + back * (y / h)], -1)
-    H = [arch(.156, .120, .886, -.690), arch(.166, .128, .886, -.585, .018), arch(.170, .131, .886, -.572, .020), arch(.1745, .1350, .886, -.5665, .021), arch(.180, .1395, .886, -.566, .021),
-        arch(.1855, .1430, .886, -.5705, .020), arch(.189, .1445, .886, -.580, .018), arch(.194, .1400, .886, -.640), arch(.204, .1230, .886, -.720), arch(.214, .0980, .886, -.800), arch(.222, .078, .886, -.880)]
+    H = [arch(.156, .120, .886, -.690), arch(.166, .128, .886, -.565, .012), arch(.170, .131, .886, -.548, .014), arch(.1745, .1350, .886, -.5415, .015), arch(.180, .1395, .886, -.541, .015),
+        arch(.1855, .1430, .886, -.5455, .014), arch(.189, .1445, .886, -.556, .012), arch(.194, .1400, .886, -.640), arch(.204, .1230, .886, -.720), arch(.214, .0980, .886, -.800), arch(.222, .078, .886, -.880)]
     p.loft('dash', H, False, False, closed=False)
     q = p.f[-(len(H) - 1) * m:]
     A = np.vstack(p.v)
@@ -55,8 +68,8 @@ def dashboard(p):
         k = len(q)
         p.f[-k:] = [f[::-1] for f in p.f[-k:]]; p.uv[-k:] = [f[::-1] for f in p.uv[-k:]]
     # дно ниши и плоскость вокруг щитка
-    p.box('dashHard', .345, .012, .125, -.36, .8765, -.629, r=.004)
-    p.box('dash', .372, .060, .05, -.36, .830, -.586, r=.012, seg=pick(1, 3))
+    p.box('dashHard', .345, .012, .150, -.36, .8765, -.6165, r=.004)
+    p.box('dash', .374, .062, .06, -.36, .828, -.573, r=.014, seg=pick(1, 3))
     # дефлекторы по краям, лючок бардачка
     vent(p, -.640, .860, -.6005, .105, .058)
     vent(p, .640, .860, -.6005, .105, .058)

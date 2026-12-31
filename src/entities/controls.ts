@@ -37,6 +37,8 @@ export class Controls {
   hands = false;
   /** Поворотник включён щелчком рычажка (стрелка мигает), −1 0 1. */
   blink: -1 | 0 | 1 = 0;
+  /** Рука сейчас держит рычажок поворотника. */
+  pushing = false;
   /** Перенести числа на узлы моделей. Ставит машина, зовут руки после своей работы. */
   apply: () => void = () => {};
   begin(dt: number, steer: number) {
@@ -83,4 +85,26 @@ export function brakeAt(s: State, out: V) {
     c = Math.cos(a),
     n = Math.sin(a);
   return out.set(BG.x, BG.y * c - BG.z * n, BG.y * n + BG.z * c).add(BP);
+}
+/** Зеркало повёрнуто к водителю: наклон вокруг x и y. */
+export const MIRROR = { x: 0.1, y: -0.27 },
+  /** Ключ: наклон замка из модели и ход поворота. */
+  KEY_Q: [number, number, number, number] = [-0.184, 0.223, 0.043, 0.956],
+  KEY_TURN = 1.05,
+  /** Ручка громкости: угол по громкости 0..1. */
+  dial = (v: number) => -4.4 * Math.max(0, Math.min(1, v));
+/** Путь кассеты: 0 в щели, 1 вынута, 2 — в кармане консоли, где лежат другие. */
+const SLOT = at3(CABIN.stereo.at).add(vec(0.006, -0.009, -0.05)),
+  POCKET = vec(0.11, 0.6, -0.43);
+export const OUT = vec(0, 0, 1).applyAxisAngle(vec(0, 1, 0), CABIN.stereo.yaw);
+export function tapeAt(s: number, out: V) {
+  const a = Math.min(1, s),
+    b = Math.max(0, s - 1);
+  out.copy(SLOT).addScaledVector(OUT, a * 0.1);
+  if (b > 0) {
+    out.x += (POCKET.x - out.x) * b;
+    out.z += (POCKET.z - out.z) * b + Math.sin(b * Math.PI) * 0.04;
+    out.y += (POCKET.y - out.y) * b;
+  }
+  return out;
 }

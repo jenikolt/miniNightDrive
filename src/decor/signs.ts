@@ -20,6 +20,8 @@ export interface SignText {
   aspect: number;
   /** Средний свет по роли: основной цвет, белый, второй цвет. Для ламп. */
   glow: readonly [number, number, number];
+  /** Номер вертикальной вывески того же заведения (у плоских вывесок гостиниц) или −1. */
+  mate: number;
 }
 const KINDS = ['blade', 'fascia', 'roof', 'stand', 'lantern'] as const,
   SHAPES = ['box', 'round', 'lantern'] as const,
@@ -27,10 +29,10 @@ const KINDS = ['blade', 'fascia', 'roof', 'stand', 'lantern'] as const,
   DISTRICT: Record<string, DistrictId> = { n: 'neon', l: 'lanes', d: 'downtown', p: 'plain' };
 export const SIGNS: Readonly<Record<SignKind, readonly SignText[]>> = (() => {
   const out: Record<SignKind, SignText[]> = { blade: [], fascia: [], roof: [], stand: [], lantern: [] };
-  for (const [k, where, hue, shape, blink, u0, v0, u1, v1, aspect, g0, g1, g2, title] of SIGN_ROWS) {
+  for (const [k, where, hue, shape, blink, u0, v0, u1, v1, aspect, g0, g1, g2, mate, title] of SIGN_ROWS) {
     const [b, d = ''] = where.split(':');
     out[KINDS[k]].push({
-      title, hue, blink, aspect, bases: [...b].map(c => BASE[c]), districts: [...d].map(c => DISTRICT[c]), shape: SHAPES[shape], uv: [u0, v0, u1, v1], glow: [g0, g1, g2],
+      title, hue, blink, aspect, bases: [...b].map(c => BASE[c]), districts: [...d].map(c => DISTRICT[c]), shape: SHAPES[shape], uv: [u0, v0, u1, v1], glow: [g0, g1, g2], mate,
     });
   }
   return out;
@@ -59,5 +61,7 @@ export function signText(kind: SignKind, base: BaseKind, district: DistrictId, r
   const l = signFits(kind, base, district);
   return l.length ? l[Math.min(l.length - 1, Math.floor(r * l.length))] : -1;
 }
+/** Вертикальная вывеска под плоскую: у гостиницы на стене и на козырьке одно имя. −1 — пары нет. */
+export const signMate = (fascia: number) => signRow({ kind: 'fascia', text: fascia }).mate;
 /** Ширина / высота вывески: слой вписывает её в w×h из SignSpec, не искажая букв. */
 export const signSize = (kind: SignKind, text: number) => signRow({ kind, text }).aspect;

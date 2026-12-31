@@ -1,22 +1,59 @@
 // Вывески дома: цепь слева направо. Соседние торцевые вывески не висят у одной стены. Надписи и пропорции — src/decor/signs.ts.
 import type { BaseKind, DistrictId, House, SignSpec } from './schema';
-import { signSize, signText } from '../decor/signs';
+import { signFits, signMate, signSize } from '../decor/signs';
 import { DISTRICT } from './tables';
 import { clamp, type Rand } from './random';
 type Kind = SignSpec['kind'];
-/** Память о последних надписях: одна и та же не висит рядом. */
+/** Не ближе стольких метров висит та же надпись; имя гостиницы и магазинчика заметнее всего. */
+const APART: Record<Kind, number> = { blade: 130, fascia: 130, roof: 320, stand: 80, lantern: 40 },
+  NAMED = 500;
+/** Память надписей по месту: одна и та же не попадается рядом. */
 export class Texts {
-  private last: Record<Kind, number[]> = { blade: [], fascia: [], roof: [], stand: [], lantern: [] };
-  /** Одно случайное число на вывеску; при повторе шагаем по списку без новых бросков. */
-  pick(kind: Kind, base: BaseKind, d: DistrictId, r: number): number {
-    const l = this.last[kind];
-    let t = signText(kind, base, d, r);
-    for (let i = 1; i < 6 && l.includes(t); i++) t = signText(kind, base, d, (r + i * 0.381966) % 1);
-    if (t >= 0) {
-      l.push(t);
-      if (l.length > (kind === 'roof' || kind === 'lantern' ? 3 : 9)) l.shift();
+  private spots = new Map<string, number[]>();
+  /** Одно случайное число на вывеску: с него начинаем перебор. Всё занято — берём ту, что дальше всех. −1 — подходящей нет. */
+  pick(kind: Kind, base: BaseKind, d: DistrictId, r: number, x: number, z: number): number {
+    const list = signFits(kind, base, d),
+      n = list.length,
+      apart = base === 'hotel' || base === 'konbini' ? NAMED : APART[kind],
+      from = Math.min(n - 1, Math.floor(r * n));
+    let best = -1,
+      far = -1;
+    for (let i = 0; i < n; i++) {
+      const t = list[(from + i) % n],
+        q = this.nearest(kind, t, x, z);
+      if (q > far) {
+        far = q;
+        best = t;
+      }
+      if (q >= apart) break;
     }
-    return t;
+    if (best >= 0) this.note(kind, best, x, z);
+    return best;
+  }
+  note(kind: Kind, text: number, x: number, z: number) {
+    const key = kind + text,
+      l = this.spots.get(key);
+    if (l) l.push(x, z);
+    else this.spots.set(key, [x, z]);
+  }
+  private nearest(kind: Kind, text: number, x: number, z: number) {
+    const l = this.spots.get(kind + text);
+    let q = 1e18;
+    if (l) for (let i = 0; i < l.length; i += 2) q = Math.min(q, (l[i] - x) ** 2 + (l[i + 1] - z) ** 2);
+    return Math.sqrt(q);
+  }
+  /** Забыть то, что дальше памяти города. */
+  forget(x: number, z: number, far: number) {
+    for (const [k, l] of this.spots) {
+      let n = 0;
+      for (let i = 0; i < l.length; i += 2)
+        if ((l[i] - x) ** 2 + (l[i + 1] - z) ** 2 < far * far) {
+          l[n++] = l[i];
+          l[n++] = l[i + 1];
+        }
+      if (n) l.length = n;
+      else this.spots.delete(k);
+    }
   }
 }
 /** edge — у какого края висела торцевая вывеска соседа слева: −1, 1 или 0. Возвращает свой край. */
@@ -25,8 +62,9 @@ export function signsFor(h: House, district: DistrictId, r: Rand, texts: Texts, 
     S = D.sign,
     top = h.h0 + h.hf * (h.floors - 1);
   /** Вписать надпись в w×hh; y — низ вывески. Возвращает высоту, 0 — подходящей надписи нет. */
-  const push = (kind: Kind, y: number, w: number, hh: number, at: number, hue = r.pick(D.hues), base: BaseKind = h.base) => {
-    const text = texts.pick(kind, base, district, r()),
+  const push = (kind: Kind, y: number, w: number, hh: number, at: number, hue = r.pick(D.hues), base: BaseKind = h.base, mate = -1) => {
+    const pick = r(),
+      text = mate >= 0 ? mate : texts.pick(kind, base, district, pick, h.x, h.z),
       dice = r();
     if (text < 0) return 0;
     const a = signSize(kind, text),
@@ -38,9 +76,9 @@ export function signsFor(h: House, district: DistrictId, r: Rand, texts: Texts, 
     return H;
   };
   if (h.scene === 'hotel') {
-    // узнаётся издали: высокая вертикаль и козырёк
-    push('blade', h.h0 + 0.5, 1.6, Math.min(9, top - h.h0 - 0.8), h.w / 2 - 0.4, 1);
+    // узнаётся издали: высокая вертикаль и козырёк с тем же именем
     push('fascia', h.h0 - 0.95, 6, 0.8, 0, 2);
+    push('blade', h.h0 + 0.5, 1.6, Math.min(9, top - h.h0 - 0.8), h.w / 2 - 0.4, 1, undefined, h.signs.length ? signMate(h.signs[0].text) : -1);
     return 1;
   }
   if (h.scene === 'konbini') {

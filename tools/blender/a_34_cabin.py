@@ -41,7 +41,7 @@ def door(p, s, z0, z1, front=True):
     if front:
         winder(p, s, .560, m - .14, 215 if s < 0 else -35)
         # открывание двери: чашка и язычок
-        with p.at(s * .7205, .815, m - .30, ry=-s * 90):
+        with p.at(s * .7205, .815, m - .13, ry=-s * 90):
             o = rrect(.100, .042, .012, k)
             p.loft('dashHard', [[(a * q, b * q2, z) for a, b in o] for q, q2, z in ((1, 1, -.004), (1, 1, .004), (.95, .90, .006), (.88, .74, .005), (.84, .66, -.010))], False, True)
             p.hull('chrome', [(-.034, .010, 0, .006, .014), (-.028, .0125, 0, .006, .020), (.018, .0125, 0, .006, .018), (.030, .009, 0, .005, .012)], 'x', 8)
@@ -54,19 +54,19 @@ def door(p, s, z0, z1, front=True):
 
 def frame(p, s):
     """Стойка A, верхняя рейка, стойка B и C, уплотнители."""
-    vs = np.linspace(-.10, 1.0, pick(7, 14))
+    vs = np.r_[np.linspace(-.10, 1.0, pick(7, 14)), 1.06]
     R = []
     for v in vs:
-        g, f = wind(s * 1., v), side_front(max(v, -.1)) * (s, 1, 1)
+        g, f = wind(s * 1., v), side_front(v) * (s, 1, 1)
         w = f - g
         n = nrm(np.cross(w, wind(s, v + .01) - wind(s, v - .01))); n = n if n @ (np.array((0, 1.1, 0)) - g) > 0 else -n
         R.append([g - n * .006, g + n * .010 + w * .03, g + n * .020 + w * .24, g + n * .025 + w * .5, g + n * .020 + w * .76, g + n * .010 + w * .97, f - n * .006])
     tosee(p, 'headliner', R, (0, 1.15, .1))
-    L = [side_front(1.0) * (s, 1, 1), *[np.array((s * side_x(RAIL), RAIL + .002, z)) for z in (-.10, .05, ZB, .60, .95)]]
+    L = [np.array((s * side_x(RAIL), RAIL + .002, side_front(1.0)[2] - .035)), side_front(1.0) * (s, 1, 1), *[np.array((s * side_x(RAIL), RAIL + .002, z)) for z in (-.10, .05, ZB, .60, .95)]]
     q = [(.004, -.006), (-.010, -.010), (-.024, -.004), (-.034, .012), (-.040, .034)]
     tosee(p, 'headliner', [[(a[0] + s * dx, a[1] + dy, a[2]) for dx, dy in q] for a in L], (0, 1.0, .1))
     for z, w in ((ZB + .035, .085), (1.05, .20)):                                                          # стойки B и C
-        ys = np.array([.60, .80, SILL, 1.10, 1.24, RAIL + .01])
+        ys = np.array([.22, .60, .80, SILL, 1.10, 1.24, RAIL + .01])
         o = [(-.5, .012), (-.42, -.012), (-.2, -.022), (.2, -.022), (.42, -.012), (.5, .012)]
         tosee(p, 'headliner', [[(s * (side_x(y) + dx), y, z + w * a) for a, dx in o] for y in ys], (0, 1.0, .1))
     # чёрные уплотнители боковых стёкол
@@ -83,8 +83,8 @@ def roof(p):
     def h(u, z): return 1.392 + .016 * math.exp(-((z - .2) / .5) ** 2) - .046 * abs(u) ** 3.2
     R = []
     for z in Z:
-        w = side_x(RAIL) - .036 if z > -.25 else np.interp(z, [-.335, -.25], [.545, .564])
-        R.append([(u * w, h(u, z) if z > -.33 else wind(u, 1.0)[1] + .006, z if z > -.33 else wind(u, 1.0)[2] + .004) for u in X])
+        w = side_x(RAIL) - .030 if z > -.29 else .560
+        R.append([(u * w, h(u, z) if z > -.33 else wind(u, 1.0)[1] + .006, z + .052 * u * u * np.clip((.5 - z) / .8, 0, 1) if z > -.33 else wind(u, 1.0)[2] + .004) for u in X])
     tosee(p, 'headliner', R, (0, 1.0, .2))
     # козырьки подняты, лежат на потолке; у водителя — резинка с талоном
     for s in (-1, 1):

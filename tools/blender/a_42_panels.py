@@ -32,10 +32,10 @@ def dials(p):
     needle('fuelNeedle', 0, .022, .0155, .0008)
     needle('tempNeedle', 0, -.022, .0155, .0008)
     for name, x, mat, s in (('arrowLeft', -.036, 'lampGreen', 1), ('arrowRight', .036, 'lampGreen', -1), ('brakeLamp', 0, 'lampRed', 0)):
-        c = Q @ np.array((x, .0455 if s else 0, -.0088))
+        c = Q @ np.array((x, .0440, -.0088))
         q = p.node(name, *c); q.R = Q; at(q)
         if s: arrow(q, mat, s, .0125, .0110, -.0088, x, .0440)
-        else: q.prism(mat, rrect(.0150, .0045, .0012, 2, x, 0), .0008, 0, 0, -.0088, axis='z', b=0)
+        else: q.prism(mat, rrect(.0240, .0070, .0020, 2, x, .0455), .0008, 0, 0, -.0088, axis='z', b=0)
 
 @model('cabin')
 def stereo(p):

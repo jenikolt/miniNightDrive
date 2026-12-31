@@ -1,12 +1,12 @@
 {
   "note": "Цвета sRGB. Ночь сине-лиловая, лампы натриевые, белое только в вывесках.",
   "mood": {
-    "neon": { "zen": "#0d0b20", "hor": "#3b2350", "glow": "#7a3a62" },
-    "lanes": { "zen": "#0b0c1d", "hor": "#262644", "glow": "#5a3f4a" },
-    "downtown": { "zen": "#0c0f22", "hor": "#2c3355", "glow": "#6b5560" },
+    "neon": { "zen": "#0b0c22", "hor": "#2a2348", "glow": "#74405c" },
+    "lanes": { "zen": "#0b0c1d", "hor": "#262644", "glow": "#664a48" },
+    "downtown": { "zen": "#0c0f22", "hor": "#2c3355", "glow": "#80624e" },
     "plain": { "zen": "#0b0d1e", "hor": "#282a4a", "glow": "#5c4650" }
   },
-  "light": { "sodium": "#ffb066", "head": "#ffe0b0", "dial": "#ff9a3c", "scale": "#b8e06a" },
+  "light": { "sodium": "#ffb066", "head": "#ffe0b0", "dial": "#ffb05c", "scale": "#b8e06a" },
   "neon": [
     ["#ff3d7f", "#ffd9e6"], ["#ff3226", "#ffe3c8"], ["#ffa52e", "#fff0c4"], ["#25e0c0", "#d8fff4"],
     ["#4a8dff", "#dcebff"], ["#fff0d8", "#ff5a3a"], ["#c05cff", "#f1dcff"], ["#7dff6a", "#f2ffd8"]
@@ -22,7 +22,7 @@
     "dialFace": "#0b0b0c", "dialNeedle": "#ff6a2a", "stereoFace": "#17171a", "stereoGlow": "#0b0d0a",
     "lampGreen": "#0c2a12", "lampRed": "#2a0a08", "cassette": "#c9bfa8", "mirrorGlass": "#101018", "carGlass": "#8090a0",
     "carPaint": "#23364a", "paperTag": "#d8c39a",
-    "skin": "#c98f6e", "nail": "#d8a68c", "sleeve": "#4a4436", "cuff": "#3b362b",
+    "skin": "#c4977c", "nail": "#d8a68c", "sleeve": "#4a4436", "cuff": "#3b362b",
     "watchCase": "#b9b4a8", "watchFace": "#e6e0cf", "watchStrap": "#2c1c14",
     "roofTop": "#2f2f36", "signFrame": "#24242a", "metalDark": "#2b2d33", "metalPaint": "#6f7a80", "metalRust": "#6a4030",
     "concrete": "#7a7874", "brick": "#6e4034", "plasticCity": "#8d8f92", "wire": "#101014",

@@ -1,7 +1,7 @@
 // Мир: очередь стройки, видимый набор, слои, лампы. Подробности — docs/WORLD.md.
 import * as THREE from 'three';
 import type { Block, Ctx, Part } from '../core/types';
-import { Houses } from './houses';
+import { Houses, type View } from './houses';
 import { Roads } from './roads';
 import { SeenList } from './seen';
 /** Время на стройку за кадр, мс. */
@@ -121,11 +121,44 @@ export function createWorld(ctx: Ctx): Part {
     if (n === 0) {
       roads.show(seen.list);
       houses.show(seen.list, px, pz);
-    } else if (n === 1) houses.showParts();
+    } else if (n === 1) parts();
     else {
       world.layers[n - 2]?.show(seen.list);
       if (n - 1 >= world.layers.length) stage = -1;
     }
+  }
+  /** Навесное за спиной не рисуем: конус взгляда с запасом, у компьютера ещё и конус зеркала. */
+  const cone: View = { x: 0, z: 0, fx: 0, fz: -1, half: Math.PI, bx: 0, bz: 0 },
+    SPARE = 0.42;
+  let aim = 0,
+    open = 0;
+  function gaze() {
+    const e = ctx.camera.matrixWorld.elements,
+      p = ctx.camera.projectionMatrix.elements;
+    aim = Math.atan2(-e[8], -e[10]);
+    // у наклонённой камеры края кадра захватывают больше по курсу
+    open = Math.atan(1 / p[0] / Math.max(0.2, Math.hypot(e[8], e[10])));
+  }
+  function parts() {
+    gaze();
+    const e = ctx.camera.matrixWorld.elements;
+    cone.x = e[12] + ctx.origin.x;
+    cone.z = e[14] + ctx.origin.z;
+    cone.fx = Math.sin(aim);
+    cone.fz = Math.cos(aim);
+    cone.half = open + SPARE;
+    if (quality.level > 1) {
+      cone.bx = Math.sin(car.yaw);
+      cone.bz = Math.cos(car.yaw);
+    }
+    houses.showParts(cone);
+  }
+  /** Взгляд вышел за запас: пересобрать до отрисовки этого же кадра. */
+  function turned() {
+    gaze();
+    const e = ctx.camera.matrixWorld.elements,
+      off = Math.acos(Math.max(-1, Math.min(1, Math.sin(aim) * cone.fx + Math.cos(aim) * cone.fz)));
+    return off + open > cone.half - 0.03 || Math.hypot(e[12] + ctx.origin.x - cone.x, e[14] + ctx.origin.z - cone.z) > 14;
   }
   function next() {
     // ближайший по ходу: считаем от точки впереди машины
@@ -209,6 +242,7 @@ export function createWorld(ctx: Ctx): Part {
       const { x, z } = car;
       if (dirty || Math.hypot(x - px, z - pz) > STEP) survey();
       else if (stage >= 0) reveal();
+      if (turned()) parts();
       run(BUDGET);
     },
   };

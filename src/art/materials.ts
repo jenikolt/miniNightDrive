@@ -16,6 +16,8 @@ interface Def {
   metal?: number;
   /** Свечение при emissiveIntensity 1. */
   glow?: string;
+  /** Печать на лице прибора: assets/textures. */
+  map?: string;
   two?: boolean;
 }
 const c = (k: Kind, rough: number, metal = 0, more: Partial<Def> = {}): Def => ({ sh: 'cabin', k, rough, metal, ...more }),
@@ -30,10 +32,10 @@ const TABLE: Record<MatName, Def> = {
   headliner: c([3, 0.2, 0.3, 0], 1),
   carpet: c([10, 0.2, 0.6, 0], 1),
   rubber: c([0, 0.7, 0.2, 0], 0.7),
-  dialFace: c([8, 0.4, 0, 0], 0.5, 0, { glow: '#ff9a3c' }),
+  dialFace: c([8, 0.4, 0, 0], 0.5, 0, { glow: '#ffab4e', map: 'dials' }),
   dialNeedle: c([8, 0.3, 0, 0], 0.5, 0, { glow: '#ff5a1e' }),
   stereoFace: c([0, 1, 0.08, 0], 0.36),
-  stereoGlow: c([8, 0.4, 0, 0], 0.4, 0, { glow: '#b8e06a' }),
+  stereoGlow: c([8, 0.4, 0, 0], 0.4, 0, { glow: '#c4e27a', map: 'stereo' }),
   lampGreen: c([8, 0.4, 0, 0], 0.4, 0, { glow: '#38ff5a' }),
   lampRed: c([8, 0.4, 0, 0], 0.4, 0, { glow: '#ff2a14' }),
   cassette: c([0, 0.8, 0.06, 0], 0.45),
@@ -80,9 +82,9 @@ const SH = {
 export const glassU = {
   tWipe: { value: null as THREE.Texture | null },
   /** Оси щёток на стекле, м от середины нижнего края (x вправо, y вверх по стеклу). */
-  uPiv: { value: new THREE.Vector4(-0.52, -0.03, 0.08, -0.03) },
+  uPiv: { value: new THREE.Vector4(-0.534, 0.004, 0.082, -0.038) },
   /** Углы дуги при фазе 0 и 1; радиусы. */
-  uArc: { value: new THREE.Vector4(0.06, 1.75, 0.12, 0.52) },
+  uArc: { value: new THREE.Vector4(0.04, 1.75, 0.1, 0.515) },
   uGl: { value: new THREE.Vector4(0, 1, 0, 0) },
   uRes: { value: new THREE.Vector2(1, 1) },
   uFlow: { value: new THREE.Vector3() },
@@ -90,10 +92,13 @@ export const glassU = {
 export function createMats(ctx: Ctx): Mats {
   const lv = ctx.quality.level,
     skin = ctx.assets.texture('skin_n'),
+    skinA = ctx.assets.texture('skin_ao'),
     sign = ctx.assets.texture('signs'),
     shops = ctx.assets.texture('shops'),
+    rooms = ctx.assets.texture('rooms'),
     white = new THREE.DataTexture(new Uint8Array([90, 60, 200, 255]), 1, 1);
-  white.needsUpdate = true;
+  const pale = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  white.needsUpdate = pale.needsUpdate = true;
   if (sign) sign.anisotropy = lv > 1 ? 8 : 4;
   const shared: Record<string, THREE.IUniform> = {
       ...U,
@@ -109,10 +114,13 @@ export function createMats(ctx: Ctx): Mats {
       tSign: { value: sign ?? white },
       tShops: { value: shops ?? white },
       uShops: { value: shops ? 1 : 0 },
+      tRooms: { value: rooms ?? white },
+      uRooms: { value: rooms ? 1 : 0 },
       tSkin: { value: skin ?? white },
+      tSkinA: { value: skinA ?? pale },
       uSkin: { value: new THREE.Vector4(skin ? 1 : 0, 0, 0, 0) },
     },
-    head = `#define LEVEL ${lv}\n#define LOD_M ${lv > 1 ? 'clamp( 2.4 - d * 0.16, 0.0, 2.4 )' : '0.0'}\n#define WETK ${lv > 1 ? '1.05' : '1.15'}\n`;
+    head = `#define LEVEL ${lv}\n#define LOD_M ${lv > 1 ? 'clamp( 2.4 - d * 0.16, 0.0, 2.4 )' : '0.0'}\n#define WETK ${lv > 1 ? '2.2' : '2.4'}\n`;
   /** clone() держит шейдер, особенности и общие ячейки. */
   const dress = (m: THREE.MeshStandardMaterial, d: Def) => {
     const [v, f] = SH[d.sh],
@@ -132,6 +140,11 @@ export function createMats(ctx: Ctx): Mats {
         name: n, color: (palette.mat as Record<string, string>)[n] ?? '#808080', roughness: d.rough ?? 0.8, metalness: d.metal ?? 0, side: d.two ? THREE.DoubleSide : THREE.FrontSide,
       });
     if (d.glow) m.emissive.set(d.glow);
+    const print = d.map && ctx.assets.texture(d.map);
+    if (print) {
+      print.anisotropy = 8;
+      m.map = print;
+    }
     if (d.sh === 'glass') {
       m.transparent = true;
       m.depthWrite = false;

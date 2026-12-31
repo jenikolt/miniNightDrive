@@ -1,6 +1,6 @@
 // Дорога и погода: мотор, шины, дождь, дворники. Петли без заметных событий: их слушают час.
 import { bit, short, sum, thud } from './bricks.mjs';
-import { bell, cut, env, fade, flatten, hp, level, loop, loopFit, lp, norm, round, spin } from './dsp.mjs';
+import { bell, cut, env, fade, flatten, hp, level, loop, loopFit, lp, norm, round } from './dsp.mjs';
 import { read } from './sources.mjs';
 /** Удары перекладки щётки в записи: чётные вверх, нечётные вниз. */
 const FLIPS = [8.1, 8.994, 9.86, 10.75, 11.62, 12.476],
@@ -37,42 +37,34 @@ export const ROAD_BEDS = {
   engHigh: { make: () => round(hum([16.4, 20.3, 105, 125, 110], 3.4, 0.3), x => lp(x, 1300)) },
   /** Сухой асфальт из салона: ровный гул без тона. */
   tyreDry: {
-    pair: true,
     make: () => {
       const d = round(loop(level(read('drive2'), 0.4, 0.9), 0.5, 10, 2), x => bell(lp(hp(x, 70), 1500), 110, -5));
-      return [d, spin(d, 4.7)];
+      return d;
     },
   },
   /** Мокрый асфальт: шипение воды под колёсами. */
   tyreWet: {
-    pair: true,
-    make: () => {
-      const one = n => round(loop(level(read(n), 0.4, 0.95), 0.3, 9, 2), x => bell(lp(hp(x, 420), 5200), 1500, -3));
-      return [one('wetRoad1'), one('wetRoad2')];
-    },
+    make: () => round(loop(level(read('wetRoad1'), 0.4, 0.95), 0.3, 9, 2), x => bell(lp(hp(x, 420), 5200), 1500, -3)),
   },
   /** Ровный дождь по крыше. */
   rainRoof: {
-    pair: true,
     make: () => {
       const d = round(loop(level(read('rainRoof'), 0.5, 0.9), 8, 13, 3), x => bell(lp(hp(x, 130), 5200), 420, 2));
-      return [d, spin(d, 6.1)];
+      return d;
     },
   },
   /** Отдельные капли рядом: по крыше и стеклу. */
   rainDrops: {
-    pair: true,
     make: () => {
       const d = round(loop(level(read('rainCabin'), 0.6, 0.5), 0.6, 12.5, 2), x => lp(hp(x, 160), 5600));
-      return [d, spin(d, 5.3)];
+      return d;
     },
   },
   /** Дождь снаружи: улица, лужи, карнизы. */
   rainOut: {
-    pair: true,
     make: () => {
       const a = round(loop(level(read('rainPaneB'), 0.5, 0.8), 0.5, 12, 2), x => lp(hp(x, 200), 7500));
-      return [a, spin(a, 5.7)];
+      return a;
     },
   },
   /** Воздух салона: печка на первой скорости и тихая вибрация. */

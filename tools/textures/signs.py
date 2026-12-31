@@ -333,6 +333,8 @@ def paint(rec, w, h):
             s.put(text, (.16, .02, 0))
             s.tube(s.ring(text, t), H if 'hue' not in ex or kind != 'roof' else H, t, .9, .4)
         else:
+            if fk == 'brush':  # кисть тонка для щита: жирнее, иначе вдали пропадает
+                text = grow(text, m * .016)
             if st in ('box', 'bulb'):
                 s.put(grow(text, m * .02), (.1, 0, 0), .8)
             s.put(text, ink)
@@ -458,17 +460,31 @@ print(f'множитель {k:.3f}, заполнено {fill / N / N:.0%}, на�
 f = lambda v, n=4: f'{v:.{n}f}'.rstrip('0').rstrip('.').replace('0.', '.', 1) if v else '0'
 KIND = ['blade', 'fascia', 'roof', 'stand', 'lantern']
 ts = ['// Пишет tools/textures/signs.py из signs_table.py. Руками не менять.',
-      '// [вид, где, цвет ремесла или −1, форма (0 короб, 1 круг, 2 фонарик), мигает по природе (0/1/2), u0, v0, u1, v1, ширина/высота, средний свет: основной, белый, второй, надпись]',
-      'export type SignRow = [0 | 1 | 2 | 3 | 4, string, number, 0 | 1 | 2, 0 | 1 | 2, number, number, number, number, number, number, number, number, string];',
+      '// [вид, где, цвет ремесла или −1, форма (0 короб, 1 круг, 2 фонарик), мигает по природе (0/1/2), u0, v0, u1, v1, ширина/высота, средний свет: основной, белый, второй, пара (номер вертикальной того же заведения или −1), надпись]',
+      'export type SignRow = [0 | 1 | 2 | 3 | 4, string, number, 0 | 1 | 2, 0 | 1 | 2, number, number, number, number, number, number, number, number, number, string];',
       'export const SIGN_ROWS: SignRow[] = [']
+BL = [x[3] for x in T if x[0] == 'blade']
 for rec, u0, v0, u1, v1, asp, mean in rows:
     kind, st, _, main, sub, where, _, ex = rec
     sh = 1 if ex.get('shape') == 'round' else 2 if kind == 'lantern' else 0
     bl = 2 if st == 'bulb' else 0
     title = (main.replace('|', ' ') + (' / ' + sub if sub else '')).replace("'", "\\'")
-    ts.append(f"  [{KIND.index(kind)}, '{where}', {ex.get('hue', -1)}, {sh}, {bl}, {f(u0, 5)}, {f(v0, 5)}, {f(u1, 5)}, {f(v1, 5)}, {f(asp, 3)}, {f(mean[0], 3)}, {f(mean[1], 3)}, {f(mean[2], 3)}, '{title}'],")
+    ts.append(f"  [{KIND.index(kind)}, '{where}', {ex.get('hue', -1)}, {sh}, {bl}, {f(u0, 5)}, {f(v0, 5)}, {f(u1, 5)}, {f(v1, 5)}, {f(asp, 3)}, {f(mean[0], 3)}, {f(mean[1], 3)}, {f(mean[2], 3)}, {BL.index(ex['mate']) if 'mate' in ex else -1}, '{title}'],")
 ts.append('];\n')
 open(os.path.join(ROOT, 'src', 'decor', 'signs-data.ts'), 'w', encoding='utf-8', newline='\n').write('\n'.join(ts))
+
+# ——— перечень с переводами ———
+SH = {'s': 'лавка', 'k': 'магазинчик', 'b': 'бар', 'o': 'контора', 'l': 'вестибюль', 'h': 'жильё', 'g': 'гараж', 'H': 'гостиница', 'x': 'любой'}
+DS = {'n': 'неон', 'l': 'переулки', 'd': 'центр', 'p': 'обычная'}
+HEAD = {'blade': 'Вертикальные, торцом к улице (`blade`)', 'fascia': 'Плоские над входом (`fascia`)', 'roof': 'На крыше (`roof`)', 'stand': 'Штендеры (`stand`)', 'lantern': 'Бумажные фонарики (`lantern`)'}
+md = [open(os.path.join(HERE, 'signs_doc.md'), encoding='utf-8').read().rstrip(), '']
+for kd in KIND:
+    md += ['## ' + HEAD[kd], '', '| № | Надпись | Подпись | Перевод | Где | Районы |', '|---|---|---|---|---|---|']
+    for i, x in enumerate([x for x in T if x[0] == kd]):
+        b, _, d = x[5].partition(':')
+        md.append(f"| {i} | {x[3].replace('|', ' ')} | {x[4]} | {x[6]} | {', '.join(SH[c] for c in b)} | {', '.join(DS[c] for c in d) or 'все'} |")
+    md.append('')
+open(os.path.join(ROOT, 'docs', 'SIGNS.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(md))
 
 if '--sheet' in sys.argv:  # проба: раскрасить условной палитрой
     import json

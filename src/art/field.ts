@@ -46,7 +46,7 @@ export class Field {
       vertexShader: /* glsl */ `in vec4 iA, iB, iC; uniform vec4 uA[ 20 ]; flat out vec4 a, b, c; out vec2 q;
         void main() { a = iA; b = iB; c = iC; q = position.xy * iA.w; vec2 p = ( iA.xz + q - uA[ ${A.FIELD} ].xy ) * uA[ ${A.FIELD} ].w * 2.0; gl_Position = vec4( p, 0.0, 1.0 ); }`,
       fragmentShader: /* glsl */ `flat in vec4 a, b, c; in vec2 q; layout( location = 0 ) out vec4 o0; layout( location = 1 ) out vec4 o1;
-        void main() { float d2 = dot( q, q ), h = max( a.y, 1.0 ), w = max( 1.0 - d2 / ( a.w * a.w ), 0.0 ); w = w * w * 40.0 / ( d2 + h * h + 4.0 );
+        void main() { float d2 = dot( q, q ), h = max( a.y, 1.0 ), w = max( 1.0 - d2 / ( a.w * a.w ), 0.0 ); w = w * w * 13.0 / ( d2 + h * h + 2.0 );
           /* вывеска светит от стены, а не сквозь неё */
           if ( b.w > 0.0 ) w *= smoothstep( -0.6, 1.2, dot( q, c.xy ) / ( 0.35 + b.w ) ) * 1.1;
           vec3 e = b.rgb * w; float l = dot( e, vec3( 0.4, 0.45, 0.15 ) ); o0 = vec4( e, l ); o1 = vec4( -q.x, a.y, -q.y, 1.0 ) * l; }`,
@@ -115,7 +115,7 @@ export class Field {
         R = l.range * 1.35,
         w = Math.max(0, 1 - d2 / (R * R));
       if (w <= 0) continue;
-      let s = (p * w * w * 40) / (d2 + 12);
+      let s = (p * w * w * 24) / (d2 + 8);
       if (l.hw > 0) {
         const k = (-dx * l.nx - dz * l.nz) / Math.sqrt(d2);
         s *= Math.max(0, Math.min(1, k * 1.4 + 0.25));
@@ -156,9 +156,9 @@ export class Field {
     }
     const e = 1 - Math.exp(-6 * dt),
       G = ART[A.GLOW];
-    this.avg.x += (r + G.x * 0.6 - this.avg.x) * e;
-    this.avg.y += (g + G.y * 0.6 - this.avg.y) * e;
-    this.avg.z += (bl + G.z * 0.6 - this.avg.z) * e;
+    this.avg.x += (r + G.x * 1.1 - this.avg.x) * e;
+    this.avg.y += (g + G.y * 1.1 - this.avg.y) * e;
+    this.avg.z += (bl + G.z * 1.1 - this.avg.z) * e;
     ART[A.AVG].set(this.avg.x, this.avg.y, this.avg.z, ctx.env.cover);
   }
   render() {

@@ -75,7 +75,7 @@ export class Mirror {
       const n = (Array.isArray(m.material) ? m.material[0] : m.material).name,
         on = !o.userData.noMirror && re.test(n);
       if (on) o.layers.enable(ROADL);
-      if ((on && (lv > 1 || !/^facade/.test(n))) || n === 'road') o.layers.enable(REARL);
+      if ((!o.userData.noMirror && GLOW.test(n) && (lv > 1 || !/^facade/.test(n))) || n === 'road') o.layers.enable(REARL);
     });
   }
   render(size: { w: number; h: number }) {

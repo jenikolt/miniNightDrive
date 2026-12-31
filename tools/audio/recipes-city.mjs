@@ -1,6 +1,6 @@
 // Город: ровный гул, улица рядом, голоса из баров и редкие далёкие события. Слов не разобрать.
 import { sum, sw, thud } from './bricks.mjs';
-import { bell, cut, env, fade, gate, hp, level, loop, lp, mix, norm, rate, round, spin, street } from './dsp.mjs';
+import { bell, cut, env, fade, gate, hp, level, loop, lp, mix, norm, rate, round, street } from './dsp.mjs';
 import { read } from './sources.mjs';
 /** Проезд машины по соседней улице: [запись, начало, длина]. */
 const PASS = [
@@ -73,30 +73,23 @@ const TAU = Math.PI * 2;
 export const CITY_BEDS = {
   /** Ночной город издалека: широкий гул. */
   hum: {
-    pair: true,
-    make: () => {
-      const d = round(loop(level(read('manhattan'), 0.8, 0.8), 1, 14, 3), x => bell(lp(hp(x, 60), 2600), 220, 2)),
-        b = round(loop(level(read('manhattan'), 0.8, 0.8), 9.5, 14, 3), x => bell(lp(hp(x, 60), 2600), 220, 2));
-      return [d, b];
-    },
+    make: () => round(loop(level(read('manhattan'), 0.8, 0.8), 1, 20, 3), x => bell(lp(hp(x, 60), 2600), 220, 2)),
   },
   /** Оживлённая улица рядом. */
   busy: {
-    pair: true,
     make: () => {
-      const one = (n, at) => round(loop(level(read(n), 0.9, 0.75), at, 13, 3), x => lp(hp(x, 80), 4200));
-      return [one('times', 0.3), one('crossing', 0.6)];
+      const one = (n, at) => norm(round(loop(level(read(n), 0.9, 0.75), at, 13, 3), x => lp(hp(x, 80), 4200)));
+      return mix([one('times', 0.3), 0, 0.8], [one('crossing', 0.6), 0, 0.6]);
     },
   },
   /** Гомон из открытых дверей: слои разных комнат, слов не разобрать. */
   voices: {
-    pair: true,
     make: () => {
       const a = round(loop(level(read('diner'), 0.5, 0.7), 0.3, 12, 3), x => lp(hp(x, 180), 1900)),
         b = round(loop(level(read('murmur'), 0.5, 0.8), 2, 12, 3), x => lp(hp(x, 180), 1500)),
         nb = norm(b),
         c = norm(a).map((x, i) => x * 0.8 + nb[i] * 0.35);
-      return [c, spin(c, 5.1)];
+      return c;
     },
   },
   /** Вывеска гудит: сеть 60 Гц и дрожь трубки. Синтез: чистой записи без лицензии нет. */

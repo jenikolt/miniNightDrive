@@ -3,13 +3,13 @@ import { clamp, damp, lerp } from '../core/anim';
 import type { CarView, Env } from '../core/types';
 import type { Bank } from './bank';
 import { type Engine, Loop } from './engine';
-/** Тон петель мотора, Гц, и обороты (0..1), при которых он звучит: 0.12 — 800 об/мин, 1 — 6500. */
+/** Тон петель мотора, Гц, и тон по оборотам: 0.12 — 800 об/мин, 1 — 4400, ровный ход (0.55) — около 2500. */
 export const HZ = { engLow: 37, engMid: 75, engHigh: 110 } as const,
-  toneOf = (rpm: number) => 26.7 + ((rpm - 0.12) * (216.7 - 26.7)) / 0.88;
+  toneOf = (rpm: number) => 26.7 + ((rpm - 0.12) * (147 - 26.7)) / 0.88;
 /** Доли трёх петель: каждая звучит около своего тона, соседние сменяют друг друга без провала. */
 export function blend(hz: number): [number, number, number] {
   const a = clamp(Math.log(hz / 44) / Math.log(62 / 44), 0, 1),
-    b = clamp(Math.log(hz / 84) / Math.log(104 / 84), 0, 1);
+    b = clamp(Math.log(hz / 96) / Math.log(116 / 96), 0, 1);
   return [Math.cos((a * Math.PI) / 2), Math.sin((a * Math.PI) / 2) * Math.cos((b * Math.PI) / 2), Math.sin((b * Math.PI) / 2)];
 }
 const span = (a: number, b: number) => a + (b - a) * Math.random();
@@ -25,28 +25,44 @@ export class CarSound {
   private odo = -1;
   private rear = 0;
   private rearGain = 0;
+  /** Мотор: 1 — работает. Глохнет с ключом, оживает в конце стартёра. */
+  private run = 1;
+  private crank = 0;
+  private still = 0;
   constructor(
     private e: Engine,
     bank: Bank,
   ) {
-    const L = (n: string, f = true) => new Loop(e, bank, n, 'car', f);
-    this.l = { engLow: L('engLow'), engMid: L('engMid'), engHigh: L('engHigh'), cabin: L('cabin', false), tyreDry: L('tyreDry'), tyreWet: L('tyreWet') };
+    const L = (n: string, f = true, w = false) => new Loop(e, bank, n, 'car', f, w);
+    this.l = { engLow: L('engLow'), engMid: L('engMid'), engHigh: L('engHigh'), cabin: L('cabin', false), tyreDry: L('tyreDry', true, true), tyreWet: L('tyreWet', true, true) };
+  }
+  key(on: boolean) {
+    this.crank = on ? 1.35 : 0;
+    if (!on) this.run = 0;
+  }
+  /** Обороты в симуляции не падают ниже холостых, поэтому заглох мотор или нет, знает ключ; без рук — режим машины. */
+  private ignition(dt: number, car: CarView) {
+    if (this.crank > 0 && (this.crank -= dt) <= 0) this.run = 1;
+    this.still = car.mode === 'parked' ? this.still + dt : 0;
+    if (this.still > 4 && this.crank <= 0) this.run = 0;
+    if (car.mode === 'drive' || car.speed > 1) this.run = 1;
+    return car.rpm > 0.03 ? this.run : 0;
   }
   update(dt: number, car: CarView, env: Env) {
+    const on = this.ignition(dt, car);
     this.wipers(dt, car, env);
     this.road(dt, car, env);
     // мотор и шины ведём 20 раз в секунду: параметры плывут сами
     if ((this.wait -= dt) > 0) return;
     this.wait = 0.05;
     const { l } = this,
-      on = car.rpm > 0.03 ? 1 : 0,
       push = clamp(car.accel / 1.6, 0, 1) * (1 - car.shifting);
     this.load = damp(this.load, push, push > this.load ? 5 : 2.5, 0.05);
     const hz = toneOf(Math.max(0.09, car.rpm)),
       [a, b, c] = blend(hz),
       // ровный ход почти не слышен; разгон открывает и громкость, и верх
       cruise = car.speed > 1 ? 0.5 : 0.72,
-      vol = on * (cruise + 0.95 * this.load + 0.25 * clamp((hz - 75) / 60, 0, 1)) * (1 - 0.25 * car.shifting),
+      vol = on * (cruise + 0.95 * this.load + 0.25 * clamp((hz - 80) / 50, 0, 1)) * (1 - 0.25 * car.shifting),
       top = 260 + 900 * this.load + 2.2 * hz;
     l.engLow.set(vol * a, 0.07, hz / HZ.engLow, top);
     l.engMid.set(vol * b, 0.07, hz / HZ.engMid, top);

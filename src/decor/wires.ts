@@ -58,13 +58,14 @@ export class Wires {
         '#include <begin_vertex>',
         `float sagK = length( instanceMatrix[ 1 ].xyz ), wireT = position.z;
         vec4 wireM = modelMatrix * ( instanceMatrix * vec4( 0.0, 0.0, wireT, 1.0 ) );
-        float fat = max( 0.013, 0.00045 * distance( wireM.xyz, cameraPosition ) );
+        float fat = max( 0.014, 0.0007 * distance( wireM.xyz, cameraPosition ) );
         vec3 transformed = vec3( position.x * fat, position.y * fat / sagK - 4.0 * wireT * ( 1.0 - wireT ), wireT );`,
       );
     };
     mat.customProgramCacheKey = () => 'decor-wire';
-    this.pool = new Pool(wireGeo(low ? 6 : 12), mat, { max: 9000, range: low ? 100 : 190 });
+    this.pool = new Pool(wireGeo(low ? 5 : 8), mat, { max: 14000, range: low ? 100 : 190 });
     this.pool.mesh.name = 'decor:wire';
+    this.pool.mesh.userData.noMirror = true;
     ctx.scene.add(this.pool.mesh);
   }
   /** От A до B, абсолютные метры. */

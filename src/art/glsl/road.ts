@@ -26,13 +26,15 @@ export const MIRROR = /* glsl */ `
 uniform sampler2D tMirror, tStreak; uniform mat4 uMirrorM;
 /* w — доля глади; n — наклон поверхности */
 vec3 wetMirror( vec3 p, vec2 n, vec3 V, float calm, float d ) {
-  if ( aPASS.y < 0.5 ) return skyTone( vec3( 0.0, 0.1, 1.0 ) ) + streetHue( p.xz + V.xz * -14.0, 2.0 ) * 0.22;
+  vec3 st = skyTone( vec3( 0.0, 0.1, 1.0 ) ) + streetHue( p.xz + V.xz * -14.0, 2.0 ) * 0.22, mr = st;
+  if ( aPASS.y > 0.5 ) {
   vec4 c = uMirrorM * vec4( p.x, 0.0, p.z, 1.0 ); vec2 u = c.xy / c.w;
   /* наклон вдоль взгляда сдвигает картинку по высоте, поперёк — вбок и слабее */
   vec2 vh = normalize( V.xz ); float al = dot( n, vh ), ac = dot( n, vec2( -vh.y, vh.x ) );
   vec2 o = vec2( ac * ( 0.25 + V.y * 1.6 ), al * 1.5 * aPASS.z );
-  vec3 st = textureLod( tStreak, u + o * 0.55, clamp( 2.6 - d * 0.14, 0.0, 2.6 ) ).rgb;
-  vec3 mr = textureLod( tMirror, u + o * 0.30, LOD_M ).rgb;
+  st = textureLod( tStreak, u + o * 0.55, clamp( 2.6 - d * 0.14, 0.0, 2.6 ) ).rgb;
+  mr = textureLod( tMirror, u + o * 0.30, LOD_M ).rgb;
+  }
   return mix( st, mr, calm );
 }`;
 export const ROAD_FRAG = /* glsl */ `${FRAG_HEAD}
@@ -69,7 +71,7 @@ void main() {
       dirt = smoothstep( 0.45, 0.0, abs( lx - 0.72 ) );
     }
     float gut = smoothstep( 1.1, 0.0, hw - abs( x ) ) * step( vR.z, 2.5 );
-    pud = smoothstep( 0.56, 0.66, big.r * 0.72 + mid.g * 0.28 + gut * 0.16 + dirt * 0.045 + ( wet - 0.95 ) * 0.4 ) * step( 0.25, wet );
+    pud = smoothstep( 0.63, 0.72, big.r * 0.72 + mid.g * 0.28 + gut * 0.16 + dirt * 0.045 + ( wet - 0.95 ) * 0.4 ) * step( 0.25, wet );
     calm = clamp( 0.10 + 0.88 * pud, 0.0, 1.0 );
     nn = bump * mix( 0.115, 0.004, pud ) * ( 1.0 - 0.5 * paint );
   } else {
@@ -92,7 +94,7 @@ void main() {
   float NV = clamp( dot( Ng, V ), 0.02, 1.0 );
   alb *= mix( 1.0, 0.55, wet );
   vec3 c = alb * ( streetLight( vP, Ng, 0.15 ) + headlight( vP, Ng ) * mix( 1.0, 0.7, wet ) + skyTone( vec3( 0.0, 0.4, 0.0 ) ) * 0.5 );
-  float rough = mix( 0.42, 0.05, pud ), F = 0.02 + 0.98 * pow( 1.0 - NV, 5.0 ) / ( 1.0 + 1.1 * rough );
+  float rough = mix( 0.42, 0.05, pud ), F = 0.055 + 0.945 * pow( 1.0 - NV, 3.7 ) / ( 1.0 + 1.1 * rough ); /* чуть сильнее настоящего: мазки тянутся до машины */
   F *= mix( 0.05, 1.0, wet ) * mix( 0.5, 1.0, up ) * ( uKind.x > 0.5 ? 0.75 : 1.0 ) * ( 1.0 - 0.35 * paint );
   if ( up > 0.01 ) {
     vec3 r = wetMirror( vP, nn, V, calm * mix( 0.4, 1.0, wet ), d );

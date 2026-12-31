@@ -159,17 +159,15 @@ export function boxes(list: number[][], faces = 'xXyYZz') {
   return mergeGeometries(list.map(([x, y, z, w, h, d]) => box(faces).scale(w, h, d).translate(x, y, z)))!;
 }
 export function lowTank() {
-  const c = new THREE.CylinderGeometry(1.45, 1.45, 3, 10, 1, true).translate(0, 3.3, 0),
-    r = new THREE.ConeGeometry(1.53, 1.2, 10, 1, true).translate(0, 5.4, 0),
+  const c = new THREE.CylinderGeometry(1.45, 1.45, 3.05, 8, 1, true).translate(0, 3.3, 0),
+    r = new THREE.ConeGeometry(1.53, 1.25, 8, 1, true).translate(0, 5.45, 0),
     legs = boxes(
       [
-        [-1, 0, -1, 0.14, 1.9, 0.14],
-        [1, 0, -1, 0.14, 1.9, 0.14],
-        [-1, 0, 1, 0.14, 1.9, 0.14],
-        [1, 0, 1, 0.14, 1.9, 0.14],
-        [0, 1.75, 0, 2.6, 0.1, 2.6],
+        [-0.95, 0, 0.95, 0.16, 1.85, 0.16],
+        [0.95, 0, 0.95, 0.16, 1.85, 0.16],
+        [0, 0, -0.95, 0.16, 1.85, 0.16],
       ],
-      'xXZz',
+      'Zx',
     );
   return mergeGeometries([c, r, legs])!;
 }

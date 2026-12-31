@@ -39,11 +39,13 @@ vec3 streetLight( vec3 p, vec3 n, float wrap ) {
   float edge = smoothstep( 0.5, 0.44, max( e.x, e.y ) ) * smoothstep( 140.0, 95.0, distance( p.xz, aEYE.xz ) );
   vec4 a = textureLod( tF0, u, 0.0 ), b = textureLod( tF1, u, 0.0 );
   vec3 m = b.xyz / max( b.w, 1e-3 ), L = vec3( m.x, m.y - p.y, m.z );
-  float d0 = dot( m, m ) + 4.0, d1 = dot( L, L ) + 4.0, k = min( d0 / d1, 5.0 ), nl = dot( n, L ) * inversesqrt( d1 );
+  float d0 = dot( m, m ) + 3.0, d1 = dot( L, L ) + 3.0, k = min( d0 / d1, 5.0 ), nl = dot( n, L ) * inversesqrt( d1 );
+  /* плафоны и вывески светят вниз: выше них стена уходит в тень */
+  k *= mix( 1.0, 0.16, smoothstep( m.y - 1.0, m.y + 4.5, p.y ) );
   vec3 c = a.rgb * k * max( ( nl + wrap ) / ( 1.0 + wrap ), 0.0 );
   /* рассеянный свет того же места: стены и мокрое возвращают часть */
-  c += a.rgb * 0.10 / ( 1.0 + p.y * 0.05 );
-  return mix( aGLOW * 0.5 / ( 1.0 + p.y * 0.08 ), c, edge );
+  c += a.rgb * 0.07 * exp( -p.y * 0.16 );
+  return mix( aGLOW * 0.35 * exp( -p.y * 0.10 ), c, edge );
 }
 /* Цвет улицы вокруг точки без направления; lod 0..6 */
 vec3 streetHue( vec2 xz, float lod ) {

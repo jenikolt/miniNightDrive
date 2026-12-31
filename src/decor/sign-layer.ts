@@ -9,7 +9,7 @@ import { chance, onHouse, place, PropPool, type LampBook } from './kit';
 import type { Chunks } from './chunks';
 import { signMaterial } from './sign-plain';
 /** Плоский короб 1×1×1: лица ±z читаются с обеих сторон, бока берут тёмный край надписи. */
-export function boxGeo() {
+export function boxGeo(sides = true) {
   const p: number[] = [],
     n: number[] = [],
     uv: number[] = [],
@@ -24,6 +24,7 @@ export function boxGeo() {
     h = 0.5;
   face([[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]], [0, 0, 1], full);
   face([[h, -h, -h], [-h, -h, -h], [-h, h, -h], [h, h, -h]], [0, 0, -1], full);
+  if (!sides) return geo(p, n, uv, ix);
   const l = [[e, 0], [e, 0], [e, 1], [e, 1]],
     b = [[0, e], [1, e], [1, e], [0, e]];
   face([[h, -h, h], [h, -h, -h], [h, h, -h], [h, h, h]], [1, 0, 0], l);
@@ -108,6 +109,7 @@ const lin = (h: string) => new THREE.Color(h).toArray(),
   KON = { y: 2.89, z: 1.075 - 1.12, w: 6.8, h: 0.44 };
 export class SignLayer {
   private box: Pool;
+  private boxLo: Pool;
   private disc: Pool;
   private lantern: Pool;
   private arm: PropPool;
@@ -120,17 +122,20 @@ export class SignLayer {
     const mat = signMaterial(ctx),
       attrs = { aUv: 4, aGlow: 4 },
       low = ctx.quality.level < 2;
-    this.box = new Pool(boxGeo(), mat, { max: 14000, attrs });
+    // вдали бока короба не видны: только два лица
+    const cut = low ? 60 : 130;
+    this.box = new Pool(boxGeo(), mat, { max: 20000, attrs, range: cut });
+    this.boxLo = new Pool(boxGeo(false), mat, { max: 20000, attrs, from: cut + 1e-3 });
     this.disc = new Pool(discGeo(low ? 14 : 24), mat, { max: 1600, attrs, range: low ? 150 : 260 });
-    this.lantern = new Pool(lanternGeo(low ? 4 : 8, low ? 4 : 8), mat, { max: 2600, attrs, range: low ? 90 : 180 });
-    this.arm = new PropPool(ctx, 'signArm', { max: 16000, range: low ? 25 : 70, box: ['signFrame', 0.06, 0.06, 0.3] });
-    for (const [n, p] of [['box', this.box], ['disc', this.disc], ['lantern', this.lantern]] as const) {
+    this.lantern = new Pool(lanternGeo(low ? 4 : 7, low ? 4 : 6), mat, { max: 2600, attrs, range: low ? 90 : 150 });
+    this.arm = new PropPool(ctx, 'signArm', { max: low ? 12000 : 24000, range: low ? 25 : 70, flat: true, box: ['signFrame', 0.06, 0.06, 0.3] });
+    for (const [n, p] of [['box', this.box], ['boxLo', this.boxLo], ['disc', this.disc], ['lantern', this.lantern]] as const) {
       p.mesh.name = 'decor:sign:' + n;
       ctx.scene.add(p.mesh);
     }
   }
   get pools(): Pool[] {
-    return [this.box, this.disc, this.lantern, ...this.arm.pools];
+    return [this.box, this.boxLo, this.disc, this.lantern, ...this.arm.pools];
   }
   *build(b: Block): Generator<void, void, void> {
     for (const h of b.houses) {
@@ -172,17 +177,19 @@ export class SignLayer {
     if (s.kind === 'lantern') {
       const w = Math.min(s.w, s.h * 0.85);
       onHouse(h, s.at, w / 2 + 0.22, spot);
-      this.lantern.add(key, place(ctx, spot.x, s.y, spot.z, h.yaw + (seed - 0.5) * 0.5, w, s.h, w), ...t.uv, hue, k, blink, seed);
-      this.glow(key, t, hue, k * 1.3, s.y, 0, 0, h.yaw);
+      // надписи смотрят вдоль улицы, навстречу едущим
+      this.lantern.add(key, place(ctx, spot.x, s.y, spot.z, h.yaw + Math.PI / 2 + (seed - 0.5) * 0.5, w, s.h, w), ...t.uv, hue, k * (t.glow[1] > 0.3 ? 0.42 : 0.75), 0, seed);
+      this.glow(key, t, hue, k, s.y, 0.2, 0.25, h.yaw);
       return;
     }
     if (s.kind === 'blade') {
       onHouse(h, s.at, W / 2 + out, spot);
       const yaw = h.yaw + Math.PI / 2;
-      this.box.add(key, place(ctx, spot.x, s.y, spot.z, yaw, W, H, 0.24), ...t.uv, hue, k, blink, seed);
+      this.board(key, place(ctx, spot.x, s.y, spot.z, yaw, W, H, 0.24), ...t.uv, hue, k, blink, seed);
       this.glow(key, t, hue, k, s.y, W, H, yaw);
+      if (s.y > 16) return; // выше кронштейнов с дороги не видно
       this.arms(key, h, s.at, s.y + H * 0.36, 0);
-      this.arms(key, h, s.at, s.y - H * 0.4, 0);
+      if (H > 2) this.arms(key, h, s.at, s.y - H * 0.4, 0);
       return;
     }
     if (s.kind === 'stand') {
@@ -190,14 +197,14 @@ export class SignLayer {
       const yaw = h.yaw + Math.PI / 2 + (seed - 0.5) * 0.5,
         y = 0.14 + 0.06 + H / 2;
       k *= 0.8;
-      this.box.add(key, place(ctx, spot.x, y, spot.z, yaw, W, H, 0.26), ...t.uv, hue, k, blink, seed);
+      this.board(key, place(ctx, spot.x, y, spot.z, yaw, W, H, 0.26), ...t.uv, hue, k, blink, seed);
       this.glow(key, t, hue, k, y, W, H, yaw);
       return;
     }
     if (s.kind === 'fascia' && h.base === 'konbini' && h.w > 5.5 && ctx.assets.has('konbiniFront')) return this.konbini(key, h, t, hue, seed);
     const roof = s.kind === 'roof';
     onHouse(h, s.at, roof ? -0.9 : 0.3, spot);
-    this.box.add(key, place(ctx, spot.x, s.y, spot.z, h.yaw, W, H, roof ? 0.4 : 0.2), ...t.uv, hue, k, blink, seed);
+    this.board(key, place(ctx, spot.x, s.y, spot.z, h.yaw, W, H, roof ? 0.4 : 0.2), ...t.uv, hue, k, blink, seed);
     this.glow(key, t, hue, k, s.y, W, H, h.yaw);
   }
   /** Полоса над стеклом магазинчика: надпись посередине, полосы того же щита тянутся до краёв. */
@@ -210,14 +217,18 @@ export class SignLayer {
       e = u0 + (u1 - u0) * 0.09,
       side = (W - w) / 2;
     onHouse(h, 0, KON.z + 0.06, spot);
-    this.box.add(key, place(ctx, spot.x, KON.y, spot.z, h.yaw, w, KON.h, 0.1), ...t.uv, hue, 1.1, 0, seed);
+    this.board(key, place(ctx, spot.x, KON.y, spot.z, h.yaw, w, KON.h, 0.1), ...t.uv, hue, 1.1, 0, seed);
     if (side > 0.05)
       for (const s of [-1, 1]) {
         onHouse(h, s * (w + side) * 0.5, KON.z + 0.06, spot);
-        this.box.add(key, place(ctx, spot.x, KON.y, spot.z, h.yaw, side, KON.h, 0.1), a, v0, e, v1, hue, 1.1, 0, seed);
+        this.board(key, place(ctx, spot.x, KON.y, spot.z, h.yaw, side, KON.h, 0.1), a, v0, e, v1, hue, 1.1, 0, seed);
       }
     onHouse(h, 0, KON.z + 0.1, spot);
     this.glow(key, t, hue, 1.1, KON.y, W, KON.h, h.yaw);
+  }
+  private board(key: string, m: THREE.Matrix4, ...v: number[]) {
+    this.box.add(key, m, ...v);
+    this.boxLo.add(key, m, ...v);
   }
   private arms(key: string, h: House, at: number, y: number, dy: number) {
     onHouse(h, at, 0, this.spot);
@@ -233,8 +244,8 @@ export class SignLayer {
       b = m[2] * g0 * 2.6 + g1 * 1.32 + s[2] * g2,
       top = Math.max(r, g, b),
       size = w ? Math.sqrt(w * h) : 0.6,
-      power = Math.min(3, top * k * size * 0.9);
-    if (power < 0.12 || y > 26) return;
+      power = Math.min(0.85, top * k * (0.18 + size * 0.24));
+    if (power < 0.06 || y > 26) return;
     this.lamps.add(key, this.spot.x, y, this.spot.z, r / top, g / top, b / top, power, 6 + size * 5, w / 2, h / 2, Math.sin(yaw), Math.cos(yaw));
   }
 }

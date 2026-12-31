@@ -242,13 +242,12 @@ export class Engine {
 }
 /** Снимает прибавку, которую браузер сам добавляет к компрессору; измерено qa/audio-mix.mjs: тихий сигнал проходит 1:1. */
 export const MAKEUP = 0.7;
-/** Петля: запускается, когда нужна, и отпускает узлы, когда стихла. */
+/** Петля: запускается, когда нужна, и отпускает узлы, когда стихла. Широкая — одна запись слева и справа с разных мест: шире и вдвое легче стерео. */
 export class Loop {
-  private src: AudioBufferSourceNode | null = null;
-  private g: GainNode | null = null;
-  private lpf: BiquadFilterNode | null = null;
+  private src: AudioBufferSourceNode[] = [];
+  private nodes: AudioNode[] = [];
   private gain: Glide | null = null;
-  private speed: Glide | null = null;
+  private speed: Glide[] = [];
   private cut: Glide | null = null;
   private base = 1;
   private off = 0;
@@ -259,53 +258,74 @@ export class Loop {
     private out: Out,
     /** Нужен ли свой срез верха. */
     private filter = false,
+    private wide = false,
   ) {}
   get on() {
-    return !!this.src;
+    return this.src.length > 0;
   }
   set(level: number, tau: number, rate = 1, hz = 18000) {
-    const { ac } = this.e,
-      now = ac.currentTime;
+    const now = this.e.ac.currentTime;
     if (level < 0.004) {
-      if (!this.src) return;
+      if (!this.on) return;
       this.gain!.to(0, now, tau);
       if (!this.off) this.off = now + tau * 7;
       else if (now > this.off) this.free();
       return;
     }
     this.off = 0;
-    if (!this.src) {
-      const c = this.bank.one(this.name);
-      if (!c) return;
-      this.base = c.gain;
-      this.src = ac.createBufferSource();
-      this.g = ac.createGain();
-      this.src.buffer = c.buf;
-      this.src.loop = true;
-      this.speed = new Glide(this.src.playbackRate);
-      this.speed.to(rate, now, 0);
-      this.gain = new Glide(this.g.gain);
-      this.gain.to(0, now, 0);
-      if (this.filter) {
-        this.lpf = ac.createBiquadFilter();
-        this.lpf.type = 'lowpass';
-        this.lpf.Q.value = 0.1;
-        this.cut = new Glide(this.lpf.frequency);
-        this.cut.to(hz, now, 0);
-        this.src.connect(this.lpf).connect(this.g).connect(this.e.out[this.out]);
-      } else this.src.connect(this.g).connect(this.e.out[this.out]);
-      this.src.start(now, Math.random() * c.buf.duration);
-    }
+    if (!this.on && !this.start(now, rate, hz)) return;
     this.gain!.to(level * this.base, now, tau);
-    this.speed!.to(rate, now, tau);
+    for (const s of this.speed) s.to(rate, now, tau);
     this.cut?.to(hz, now, tau);
   }
+  private start(now: number, rate: number, hz: number) {
+    const c = this.bank.one(this.name),
+      { ac } = this.e;
+    if (!c) return false;
+    this.base = c.gain;
+    const g = ac.createGain(),
+      at = Math.random() * c.buf.duration;
+    this.nodes.push(g);
+    this.gain = new Glide(g.gain);
+    this.gain.to(0, now, 0);
+    g.connect(this.e.out[this.out]);
+    let into: AudioNode = g;
+    if (this.filter) {
+      const f = ac.createBiquadFilter();
+      f.type = 'lowpass';
+      f.Q.value = 0.1;
+      this.cut = new Glide(f.frequency);
+      this.cut.to(hz, now, 0);
+      f.connect(g);
+      this.nodes.push((into = f));
+    }
+    const merge = this.wide ? ac.createChannelMerger(2) : null;
+    if (merge) {
+      merge.connect(into);
+      this.nodes.push(merge);
+    }
+    for (const c1 of merge ? [0, 1] : [0]) {
+      const s = ac.createBufferSource(),
+        v = new Glide(s.playbackRate);
+      s.buffer = c.buf;
+      s.loop = true;
+      v.to(rate, now, 0);
+      if (merge) s.connect(merge, 0, c1);
+      else s.connect(into);
+      s.start(now, (at + c1 * c.buf.duration * 0.43) % c.buf.duration);
+      this.src.push(s);
+      this.speed.push(v);
+    }
+    return true;
+  }
   private free() {
-    this.src!.stop();
-    this.src!.disconnect();
-    this.lpf?.disconnect();
-    this.g!.disconnect();
-    this.src = this.g = this.lpf = this.gain = this.speed = this.cut = null;
+    for (const s of this.src) {
+      s.stop();
+      s.disconnect();
+    }
+    for (const n of this.nodes) n.disconnect();
+    this.src.length = this.nodes.length = this.speed.length = 0;
+    this.gain = this.cut = null;
     this.off = 0;
   }
 }

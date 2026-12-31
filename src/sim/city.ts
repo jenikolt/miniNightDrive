@@ -158,6 +158,7 @@ export class City implements CityView {
     todo.sort((p, q) => p.d - q.d || p.i - q.i || p.j - q.j);
     for (const t of todo) this.begin(t.i, t.j);
     this.specials = this.specials.filter(s => Math.hypot(s.x - x, s.z - z) < 1100);
+    this.texts.forget(x, z, 1300);
   }
   /** Одна порция работы. Счёт в порциях, а не во времени: город не зависит от скорости машины. */
   private work() {
@@ -278,6 +279,11 @@ export class City implements CityView {
     for (const k in w) {
       for (const a of along) if (a) w[k as StreetKind]! *= ALONG[a][k as StreetKind];
       for (const a of beside) if (a) w[k as StreetKind]! *= BESIDE[a][k as StreetKind];
+    }
+    // сплошные переулки утомляют и не дают развернуться: к узлу из одних переулков чаще подходит улица
+    for (const [p, q] of [[i, j], axis ? [i, j + 1] : [i + 1, j]] as const) {
+      const cross = (axis ? [`0:${p},${q}`, `0:${p - 1},${q}`] : [`1:${p},${q}`, `1:${p},${q - 1}`]).map(k => this.streets.get(k)?.kind);
+      if (cross.every(k => k === 'lane')) w.lane = (w.lane ?? 0) * 0.35;
     }
     const kind = this.r.weigh(w) ?? 'street',
       a = this.node(i, j),

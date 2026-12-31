@@ -53,7 +53,7 @@ export function createAir(ctx: Ctx, field: Field) {
         void main() { vec3 v = iA.xyz - cameraPosition; float d = length( v ); vec3 dir = v / d; float big = 0.9 + 1.5 * ( 0.35 + aHAZE ) + 0.9 * min( iB.w + iC.z, 5.0 );
           vec3 r = normalize( cross( dir, vec3( 0.0, 1.0, 0.0 ) ) ), u = cross( r, dir ); vec2 sz = vec2( big ) + vec2( iB.w, iC.z ) * 0.8;
           float side = iB.w > 0.0 ? smoothstep( -0.35, 0.35, dot( -dir.xz, iC.xy ) ) : 1.0, k = fogK( d );
-          vC = iB.rgb * ( 0.020 + 0.050 * aHAZE + 0.030 * aRAIN ) * side * ( 1.0 - k ) * smoothstep( 2.5, 9.0, d ) * ( aPASS.x > 0.5 ? 1.6 : 1.0 ) / ( 1.0 + ( iB.w + iC.z ) * 0.5 );
+          vC = iB.rgb * ( 0.010 + 0.022 * aHAZE + 0.012 * aRAIN ) * side * ( 1.0 - k ) * smoothstep( 2.5, 9.0, d ) * ( aPASS.x > 0.5 ? 1.6 : 1.0 ) / ( 1.0 + ( iB.w + iC.z ) * 0.5 );
           q = position.xy; vec3 p = iA.xyz + ( r * q.x * sz.x + u * q.y * sz.y ) - dir * min( 0.6 + iB.w, d * 0.3 );
           gl_Position = max( vC.r, max( vC.g, vC.b ) ) < 0.0006 ? vec4( 2.0, 2.0, 2.0, 1.0 ) : projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
       fragmentShader: /* glsl */ `varying vec2 q; varying vec3 vC; void main() { float r = dot( q, q ); if ( r > 1.0 ) discard; float f = 1.0 - r; gl_FragColor = vec4( vC * f * f * ( 0.35 + 1.6 * exp( -r * 9.0 ) + 3.0 * exp( -r * 60.0 ) ), 0.0 ); }`,

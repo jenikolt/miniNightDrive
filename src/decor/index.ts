@@ -5,12 +5,14 @@ import { Chunks } from './chunks';
 import { LampBook } from './kit';
 import { SignLayer } from './sign-layer';
 import { PropLayer } from './props';
+import { createThings } from './cabin';
 export function createDecor(ctx: Ctx): Part {
   const low = ctx.quality.level < 2,
     chunks = new Chunks(),
-    lamps = new LampBook(ctx, low ? 95 : 135, low ? 12 : 16),
+    lamps = new LampBook(ctx, low ? 90 : 120, 10),
     signs = new SignLayer(ctx, lamps, chunks),
     props = new PropLayer(ctx, lamps, chunks),
+    things = createThings(ctx),
     pools: Pool[] = [...signs.pools, ...props.pools];
   const layer: BlockLayer = {
     *build(b) {
@@ -39,8 +41,9 @@ export function createDecor(ctx: Ctx): Part {
   ctx.world.layers.push(layer);
   if (ctx.qa) (window as any).__decor = { pools, stat: () => pools.map(p => [p.mesh.name, p.used, p.mesh.count, p.misses, ((p.mesh.geometry.index?.count ?? p.mesh.geometry.attributes.position.count) / 3) * p.mesh.count]) };
   return {
-    update(_dt, t) {
+    update(dt, t) {
       props.update(t);
+      things.update(dt, t);
     },
   };
 }

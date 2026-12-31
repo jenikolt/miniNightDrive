@@ -34,6 +34,8 @@ export function park(
     },
     least = (speed * speed) / 3.2 + 4;
   let spot: Halt | null = null,
+    /** Прямо в своей полосе: крайний случай, когда иначе ехать слишком долго. */
+    lane: Halt | null = null,
     beside: Halt | null = null,
     special: Halt | null = null;
   for (const { on, x } of ahead) {
@@ -45,16 +47,16 @@ export function park(
       now = Math.max(0, -x),
       cars = side.parked.map(s => on.v(s)),
       // оставить место, чтобы потом выехать до перекрёстка
-      last = on.end - route.mouth(on) - 24,
+      last = on.end - route.mouth(on) - 3,
       make = (v: number, off: number, house: House | null): Halt | null => {
-        const X = x + v;
-        if (X < least || X > FAR || v > last) return null;
-        const by = off - on.target,
-          // скорость там, где начнём прижиматься: уже тормозим
-          vr = Math.min(speedAt(Math.max(0, X - 22)), Math.sqrt(2 * 1.45 * 22)),
-          ramp = shiftLen(by, vr);
+        const X = x + v,
+          by = off - on.target;
+        if (X < least || X > FAR || v > last - (Math.abs(by) < 0.05 ? 0 : shiftLen(by, 5))) return null;
+        let ramp = 0;
+        // скорость там, где начнём прижиматься: уже тормозим
+        if (Math.abs(by) > 0.01) for (let i = 0; i < 3; i++) ramp = shiftLen(by, Math.min(speedAt(Math.max(0, X - ramp - 2)), Math.sqrt(2.9 * (ramp + 2))));
         // за секунду до начала рука уже знает
-        if (v - ramp - 2 < now + (now ? speed * 1.3 : 1)) return null;
+        if (X - ramp - 2 < speed * 1.3 || v - ramp - 2 < Math.max(0.5, on.settled)) return null;
         return { on, v, x: X, off, ramp, scene: house?.scene ?? 'street', house, block: side.b.key };
       },
       free = (m: Halt) => !cars.some(q => q > m.v - m.ramp * 0.75 - 2.5 && q < m.v + 13);
@@ -63,7 +65,7 @@ export function park(
       const q = on.axis.project(h.x + (Math.sin(h.yaw) * h.d) / 2, h.z + (Math.cos(h.yaw) * h.d) / 2);
       // дом смотрит именно на эту улицу
       if (Math.abs(Math.abs(q.side) - half - on.street.walk) > 1.2 || q.side * on.dir < 0) continue;
-      for (const by of [0, -3, 3, -6]) {
+      for (const by of [0, -3, 3, -6, 6]) {
         const m = make(on.v(q.s) + by, kerb, h);
         if (!m || !free(m) || time(m.x) > LIMIT) continue;
         if (!special || m.x < special.x) special = m;
@@ -79,8 +81,10 @@ export function park(
         }
         // рядом с чужими машинами, не доезжая до бордюра
         beside ??= make(v, Math.max(LANE[on.street.kind].outer, half - 3.2), null);
+        lane ??= make(v, on.target, null);
       }
   }
   if (special) return special;
-  return spot && (!beside || time(spot.x) < LIMIT) ? spot : (beside ?? spot);
+  const ok = [spot, beside, lane].filter(h => !!h);
+  return ok.find(h => time(h.x) < LIMIT) ?? ok.sort((p, q) => p.x - q.x)[0] ?? null;
 }

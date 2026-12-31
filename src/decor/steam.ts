@@ -32,8 +32,9 @@ void main() {
 }`,
   });
   const g = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),
-    pool = new Pool(g, mat, { max: 700, range: ctx.quality.level < 2 ? 80 : 150, attrs: { aPuff: 4 } });
+    pool = new Pool(g, mat, { max: 1200, range: ctx.quality.level < 2 ? 80 : 150, attrs: { aPuff: 4 } });
   pool.mesh.name = 'decor:steam';
   pool.mesh.renderOrder = 5;
+  pool.mesh.userData.noMirror = true;
   return pool;
 }

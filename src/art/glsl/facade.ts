@@ -13,7 +13,7 @@ export const FACADE_VERT = vert(
   vL = vec3( position.x, position.y, position.z ) * aSize.xyz; vF = objectNormal; vSz = aSize; vLk = aLook; vFl = aFloor;`,
 );
 export const FACADE_FRAG = /* glsl */ `${FRAG_HEAD}
-varying vec3 vL, vF; flat varying vec4 vSz, vLk, vFl;
+varying vec3 vL, vF; flat varying vec4 vSz, vLk, vFl; uniform sampler2D tRooms; uniform float uRooms;
 vec3 wallTone( float s, float t ) {
   ${W.map((w, i) => `${i ? 'else ' : ''}${i < 5 ? `if ( s < ${i}.5 ) ` : ''}return mix( ${col(w[0])}, ${col(w[1])}, t );`).join('\n  ')}
 }
@@ -37,7 +37,7 @@ vec3 room( vec2 q, vec2 sz, vec3 r, vec3 h, vec3 lamp ) {
 }
 void main() {
   vec3 toV = cameraPosition - vP; float d = length( toV ); vec3 V = toV / d, N = normalize( vN ), F = normalize( vF );
-  float st = floor( vLk.x + 0.5 ), seed = vSz.w, lit = vLk.z;
+  float st = floor( vLk.x + 0.5 ), seed = vSz.w, lit = clamp( vLk.z * 1.25 + 0.06, 0.0, 0.9 );
   vec3 c;
   if ( abs( F.y ) > 0.5 ) { /* крыша */
     vec3 alb = vec3( 0.055, 0.055, 0.065 ) * ( 0.6 + 0.9 * texture2D( tN, gP( vP ) * SC( 113 ) ).r );
@@ -73,7 +73,7 @@ void main() {
     float sill = smoothstep( 0.09 + aa, 0.05, abs( wv + 0.05 ) ) * smoothstep( g.y * 0.5 + 0.1 + aa, g.y * 0.5 + 0.1, abs( wu ) ) * above * blind; alb *= 1.0 + 0.8 * sill;
     /* потёки под окнами */
     alb *= 1.0 - 0.3 * above * blind * smoothstep( 0.9, 0.0, -wv ) * step( wv, 0.0 ) * step( abs( wu ), g.y * 0.5 ) * texture2D( tN, vec2( u * 0.9, 0.2 ) ).g;
-    vec3 E = streetLight( vP + N * 0.05, N, 0.35 ) + aGLOW * 0.10 + headlight( vP, N );
+    vec3 E = streetLight( vP + N * 0.05, N, 0.12 ) + ( aGLOW * 0.12 + aHOR * 0.28 ) + headlight( vP, N );
     c = alb * E;
     if ( gloss > 0.0 ) c += streetHue( vP.xz + N.xz * 5.0, 1.5 ) * gloss * 0.05 * ( 0.4 + aWET );
     if ( win > 0.002 ) {
@@ -81,8 +81,12 @@ void main() {
       vec3 h = h23( id * 1.31 + seed * 0.0137 + 0.5 ), h2 = h23( id.yx * 2.17 + seed * 0.0071 + 9.1 ); float hf0 = h21( vec2( fl + vFl.w, side + seed * 0.031 ) );
       /* конторы горят этажами, жилые дома — вразнобой */
       float office = st > 1.5 && st < 3.5 ? 1.0 : 0.0, on = mix( step( h.x, lit ), step( hf0, lit * 1.1 ) * step( h.x, 0.86 ) + step( h.x, lit * 0.12 ), office ); on = min( on, 1.0 );
-      vec3 lamp = lampTone( office > 0.5 ? 0.6 + hf0 * 0.29 : h.y ); float pw = 0.35 + 0.95 * h.z * h.z + 0.2 * h2.x;
+      vec3 lamp = lampTone( office > 0.5 ? 0.6 + hf0 * 0.29 : h.y ); float pw = 0.65 + 1.25 * h.z * h.z + 0.25 * h2.x;
       vec3 r = vec3( dot( -V, R3 ), -V.y, max( dot( V, N ), 0.03 ) ); vec3 in0;
+      if ( uRooms > 0.5 ) { /* снимок комнаты за стеклом: сдвигается при движении */
+        float ix = office > 0.5 ? 4.0 : floor( h2.x * 6.99 ); if ( office < 0.5 && ix > 3.5 ) ix += 1.0; vec2 f = 0.5 + ( q - 0.5 ) * vec2( 0.62, 0.72 ) + clamp( r.xy / r.z, -1.5, 1.5 ) * vec2( 0.17, 0.13 ); if ( h2.y > 0.5 ) f.x = 1.0 - f.x; f = clamp( f, 0.012, 0.988 );
+        vec3 al = textureGrad( tRooms, ( vec2( mod( ix, 4.0 ), 1.0 - floor( ix / 4.0 ) ) + f ) / vec2( 4.0, 2.0 ), vec2( fw * 0.16 / g.y, 0.0 ), vec2( 0.0, fw * 0.36 / g.z ) ).rgb; in0 = al * al * mix( vec3( 1.0 ), lamp, 0.55 ) * 2.0;
+      } else {
       #if LEVEL > 2
         in0 = room( q, g.yz, r, h2, lamp ) * 0.9;
       #else
@@ -90,11 +94,12 @@ void main() {
         float py = clamp( q.y + r.y / r.z * 0.35, 0.0, 1.0 ), px = q.x + r.x / r.z * 0.25; in0 = lamp * ( 0.18 + 0.75 * py * py ) * ( 0.8 + 0.35 * h21( floor( vec2( px * 5.0 + h2.x * 9.0, 1.0 ) ) + id ) ); in0 *= mix( 1.0, 0.35, step( q.y, 0.18 + 0.35 * h2.y * step( 0.5, fract( px * 1.7 + h2.x ) ) ) );
         in0 += lamp * 2.0 * smoothstep( 0.11, 0.05, length( ( vec2( px, py ) - vec2( 0.3 + 0.4 * h2.x, 0.86 ) ) * vec2( g.y, g.z ) ) );
       #endif
+      }
       /* шторы: тюль, половинки, жалюзи, рулон */
       float ct = h2.z, cu = 0.0; vec3 cl = lamp * vec3( 0.75, 0.55, 0.42 );
-      if ( ct < 0.32 ) { cu = 0.72; cl = lamp * vec3( 0.50, 0.40, 0.30 ) * ( 0.75 + 0.25 * sin( q.x * 60.0 + h.x * 9.0 ) / ( 1.0 + fw * 30.0 ) ); }
-      else if ( ct < 0.55 ) { float w = 0.20 + 0.16 * h2.x; cu = smoothstep( w + 0.02, w, min( q.x, 1.0 - q.x ) ); cl = lamp * mix( vec3( 0.42, 0.16, 0.10 ), vec3( 0.40, 0.34, 0.22 ), h2.y ) * ( 0.75 + 0.25 * sin( q.x * 90.0 ) / ( 1.0 + fw * 40.0 ) ); }
-      else if ( ct < 0.72 ) { cu = mix( smoothstep( 0.35, 0.5, abs( fract( q.y * 17.0 ) - 0.5 ) ) , 0.55, clamp( fw * 14.0, 0.0, 1.0 ) ) * step( h2.x * 0.5, q.y ); cl = lamp * 0.30; }
+      if ( ct < 0.32 ) { cu = 0.72; cl = lamp * vec3( 0.72, 0.56, 0.40 ) * ( 0.75 + 0.25 * sin( q.x * 60.0 + h.x * 9.0 ) / ( 1.0 + fw * 30.0 ) ); }
+      else if ( ct < 0.55 ) { float w = 0.20 + 0.16 * h2.x; cu = smoothstep( w + 0.02, w, min( q.x, 1.0 - q.x ) ); cl = lamp * mix( vec3( 0.60, 0.24, 0.15 ), vec3( 0.62, 0.50, 0.32 ), h2.y ) * ( 0.75 + 0.25 * sin( q.x * 90.0 ) / ( 1.0 + fw * 40.0 ) ); }
+      else if ( ct < 0.72 ) { cu = mix( smoothstep( 0.35, 0.5, abs( fract( q.y * 17.0 ) - 0.5 ) ) , 0.55, clamp( fw * 14.0, 0.0, 1.0 ) ) * step( h2.x * 0.5, q.y ); cl = lamp * 0.5; }
       else if ( ct < 0.84 ) { cu = step( 0.35 + 0.4 * h2.x, q.y ); cl = lamp * vec3( 0.55, 0.45, 0.34 ); }
       if ( office > 0.5 ) cu *= step( 0.7, h2.y );
       in0 = mix( in0, cl, cu * 0.95 );

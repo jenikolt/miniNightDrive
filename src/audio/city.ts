@@ -6,7 +6,7 @@ import { type Engine, Loop } from './engine';
 type Mood = keyof Env['mood'];
 /** Сила слоёв по районам. */
 const BEDS: Record<'hum' | 'busy' | 'voices', Record<Mood, number>> = {
-  hum: { neon: 0.75, lanes: 0.42, downtown: 1.25, plain: 0.7 },
+  hum: { neon: 0.75, lanes: 0.55, downtown: 1.25, plain: 0.7 },
   busy: { neon: 0.8, lanes: 0.05, downtown: 0.62, plain: 0.25 },
   voices: { neon: 1, lanes: 0.35, downtown: 0.12, plain: 0.08 },
 };
@@ -44,15 +44,15 @@ export class CitySound {
     private e: Engine,
     bank: Bank,
   ) {
-    const C = (n: string) => new Loop(e, bank, n, 'city');
+    const C = (n: string, w = true) => new Loop(e, bank, n, 'city', false, w);
     this.l = {
       hum: C('hum'),
       busy: C('busy'),
       voices: C('voices'),
-      neon: C('neon'),
+      neon: C('neon', false),
       rainOut: C('rainOut'),
-      rainRoof: new Loop(e, bank, 'rainRoof', 'roof', true),
-      rainDrops: new Loop(e, bank, 'rainDrops', 'roof', true),
+      rainRoof: new Loop(e, bank, 'rainRoof', 'roof', true, true),
+      rainDrops: new Loop(e, bank, 'rainDrops', 'roof', true, true),
     };
     // первые события — не сразу: сначала слышны дождь и музыка
     for (const n in FAR) this.left[n] = span(0.35, 0.9) * FAR[n].gap[0];

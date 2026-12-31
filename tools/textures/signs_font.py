@@ -25,7 +25,7 @@ SRC = {  # ключ: (папка пакета, вес)
     'osw': (N('../miniPhotoLab', 'oswald'), 600),
 }
 os.makedirs(OUT, exist_ok=True)
-text = ''.join(r[3] + r[4] for r in T) + ''.join(map(chr, range(32, 127))) + 'ー・、。国'
+text = ''.join(r[3] + r[4] for r in T) + ''.join(map(chr, range(32, 127))) + 'ー・、。国' + '交通安全御守夏の海、帰り道ラジオ深夜二時駐車券入庫階番号みなと駐車場分円よふかし'
 for key, (pack, wt) in SRC.items():
     want = {ord(c) for c in text if c != '|'}
     left, parts = set(want), []

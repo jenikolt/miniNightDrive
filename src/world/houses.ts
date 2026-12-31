@@ -58,6 +58,7 @@ type KitName =
   | 'tankLo'
   | 'antenna'
   | 'billboard'
+  | 'billboardLo'
   | 'bulb'
   | 'konbini';
 interface Glow {
@@ -77,6 +78,27 @@ interface Chunk {
   pts: number[];
   glow: Glow[];
   lit: boolean;
+  dist: number;
+}
+/** Куда смотрит камера: место в городе, направление, полуугол с запасом, дальний конус зеркала. */
+export interface View {
+  x: number;
+  z: number;
+  fx: number;
+  fz: number;
+  half: number;
+  /** Направление назад в зеркале; 0, 0 — зеркало мелочь не показывает. */
+  bx: number;
+  bz: number;
+}
+function inView(v: View, x: number, z: number, r: number) {
+  const dx = x - v.x,
+    dz = z - v.z,
+    d = Math.hypot(dx, dz);
+  if (d < r + 4) return true;
+  const w = Math.asin(r / d);
+  if (Math.acos(Math.max(-1, Math.min(1, (dx * v.fx + dz * v.fz) / d))) < v.half + w) return true;
+  return (v.bx !== 0 || v.bz !== 0) && Math.acos(Math.max(-1, Math.min(1, (dx * v.bx + dz * v.bz) / d))) < 0.4 + w;
 }
 export class Houses {
   private facade: Pool;
@@ -90,6 +112,9 @@ export class Houses {
   private kits: Record<KitName, Kit>;
   private chunks = new Map<string, Chunk[]>();
   private near = new SeenList();
+  private blocks = new SeenList();
+  private seen: readonly Seen[] = [];
+  private parted: { show(s: readonly Seen[]): void }[];
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
   private far: number;
@@ -101,7 +126,7 @@ export class Houses {
       phone = quality.level < 2,
       shell = { aSize: 4, aLook: 4, aFloor: 4 },
       mid = (this.far = phone ? 120 : 230),
-      close = phone ? 45 : 90;
+      close = phone ? 26 : 70;
     this.facade = new Pool(box('xXYZz'), mats.get('facade'), { max: blocks * 85, attrs: shell });
     this.glass = new Pool(box('xXYZz'), mats.get('facadeGlass'), { max: blocks * 16, attrs: shell });
     this.shop = new Pool(front(), mats.get('shopfront'), { max: blocks * 40, attrs: { aSize: 4, aLook: 4 } });
@@ -152,10 +177,10 @@ export class Houses {
       aircon: new Kit(
         ctx,
         'aircon',
-        { max: blocks * 70, range: phone ? 40 : 90 },
+        { max: blocks * 70, range: phone ? 32 : 90 },
         { mat: 'plasticCity', geo: () => box().scale(0.8, 0.55, 0.32).translate(0, 0.08, 0.16) },
       ),
-      cornice: new Kit(ctx, 'cornice', { max: blocks * 30, range: phone ? 60 : 140 }, undefined, ['metalPaint']),
+      cornice: new Kit(ctx, 'cornice', { max: blocks * 30, range: phone ? 40 : 140 }, undefined, ['metalPaint']),
       awning: new Kit(ctx, 'awning', { max: blocks * 30, range: phone ? 60 : 140 }, undefined, ['cloth']),
       barDoor: new Kit(ctx, 'barDoor', { max: blocks * 14, range: phone ? 45 : 110 }, undefined, ['metalPaint']),
       shutter: new Kit(ctx, 'shutter', { max: blocks * 24, range: phone ? 45 : 110 }, undefined, ['metalPaint']),
@@ -163,7 +188,24 @@ export class Houses {
       tank: new Kit(ctx, 'tank', { max: blocks * 10, range: phone ? 30 : 90 }, { mat: 'metalRust', geo: lowTank }),
       tankLo: new Kit(ctx, 'tankLo', { max: blocks * 10, from: (phone ? 30 : 90) + 1e-3 }, { mat: 'metalRust', geo: lowTank }),
       antenna: new Kit(ctx, 'antenna', { max: blocks * 14, range: phone ? 110 : 200 }),
-      billboard: new Kit(ctx, 'billboard', { max: blocks * 8 }),
+      billboard: new Kit(ctx, 'billboard', { max: blocks * 8, range: phone ? 40 : 150 }),
+      billboardLo: new Kit(
+        ctx,
+        'billboardLo',
+        { max: blocks * 8, from: (phone ? 40 : 150) + 1e-3 },
+        {
+          mat: 'metalDark',
+          geo: () =>
+            boxes(
+              [
+                [0, 1.15, 0, 6.1, 3.1, 0.12],
+                [-2.2, 0, -0.5, 0.14, 3.4, 0.14],
+                [2.2, 0, -0.5, 0.14, 3.4, 0.14],
+              ],
+              'xXYZz',
+            ),
+        },
+      ),
       bulb: new Kit(
         ctx,
         'alleyBulb',
@@ -173,11 +215,14 @@ export class Houses {
       konbini: new Kit(ctx, 'konbiniFront', { max: blocks * 3, range: phone ? 110 : 260 }),
     };
     this.hush();
+    const { billboard, billboardLo, ...kits } = this.kits;
+    this.parted = [this.trim, this.fine, ...Object.values(kits)];
   }
   /** В луже не видно: не тратим на них отражение. */
   private hush() {
     const { aircon, antenna, tank, tankLo, cornice, bulb } = this.kits;
-    for (const p of [this.fine, this.crown, ...[aircon, antenna, tank, tankLo, cornice, bulb].flatMap(k => k.pools)]) p.mesh.userData.noMirror = true;
+    for (const p of [this.fine, this.crown, ...[aircon, antenna, tank, tankLo, cornice, bulb].flatMap(k => k.pools)])
+      p.mesh.userData.noMirror = true;
   }
   get parts(): Record<string, { misses: number; used: number }> {
     const o: Record<string, { misses: number; used: number }> = {
@@ -460,7 +505,17 @@ export class Houses {
         const y = 2.7,
           z = F - Math.min(deep + 2, h.d - 1);
         this.kits.bulb.add(own, this.at(h, h.w / 2 + 0.12, y, z));
-        chunk.glow.push({ x: h.x + c * x + s * z, y, z: h.z - s * x + c * z, nx: c, nz: -s, hw: 0.15, hh: 0.1, power: 0.5, hex: '#ffa95c' });
+        chunk.glow.push({
+          x: h.x + c * x + s * z,
+          y,
+          z: h.z - s * x + c * z,
+          nx: c,
+          nz: -s,
+          hw: 0.15,
+          hh: 0.1,
+          power: 0.5,
+          hex: '#ffa95c',
+        });
       }
       return;
     }
@@ -485,7 +540,9 @@ export class Houses {
     else if (h.roof === 'billboard') {
       const q = h.signs.find(q => q.kind === 'roof');
       if (!q) return;
-      if (kits.billboard.ready) kits.billboard.add(b.key, this.at(h, q.at, q.y - (2.7 * q.h) / 2.9, F - 0.85, q.w / 5.9, q.h / 2.9, 1));
+      if (kits.billboard.ready)
+        for (const k of [kits.billboard, kits.billboardLo])
+          k.add(b.key, this.at(h, q.at, q.y - (2.7 * q.h) / 2.9, F - 0.85, q.w / 5.9, q.h / 2.9, 1));
       else for (const k of [-0.4, 0, 0.4]) this.bar(this.crown, b.key, h, q.at + k * q.w, H, F - 1.05, 0.16, q.y + q.h / 2 - H, 0.16, 0.5);
     }
   }
@@ -544,7 +601,7 @@ export class Houses {
             streetAt(s, t0 + (j / 3) * 0.5, 0, at);
             pts.push(at.x, at.z);
           }
-          return { key: `${b.key}/${k * 2 + i}`, pts, glow: [], lit: false };
+          return { key: `${b.key}/${k * 2 + i}`, pts, glow: [], lit: false, dist: Infinity };
         }),
       );
     this.chunks.set(b.key, list);
@@ -574,18 +631,17 @@ export class Houses {
     }
     this.chunks.delete(key);
   }
+  /** Расстояния до половин сторон, свет витрин, коробки домов. */
   show(seen: readonly Seen[], x: number, z: number) {
-    const { near, far, ctx } = this;
-    near.reset();
+    const { far, ctx } = this;
+    this.seen = seen;
     for (const { key, dist } of seen) {
       const l = this.chunks.get(key);
-      near.push(key, dist);
       if (!l) continue;
       for (const c of l) {
         let q = Infinity;
         if (dist <= far) for (let j = 0; j < c.pts.length; j += 2) q = Math.min(q, Math.hypot(c.pts[j] - x, c.pts[j + 1] - z));
-        q = dist <= far ? Math.max(dist, q - 8) : dist;
-        near.push(c.key, q);
+        c.dist = q = dist <= far ? Math.max(dist, q - 8) : dist;
         // свет витрин — только рядом: ламп на весь город не хватит
         if (!c.lit && q < 150 && c.glow.length) {
           c.lit = true;
@@ -594,7 +650,12 @@ export class Houses {
             if (!a) break;
             a.pos.set(g.x - ctx.origin.x, g.y, g.z - ctx.origin.z);
             a.color.set(g.hex);
-            Object.assign(a, { power: g.power, range: 13, hw: g.hw, hh: g.hh, nx: g.nx, nz: g.nz });
+            a.power = g.power;
+            a.range = 13;
+            a.hw = g.hw;
+            a.hh = g.hh;
+            a.nx = g.nx;
+            a.nz = g.nz;
           }
         } else if (c.lit && q > 175) {
           c.lit = false;
@@ -602,14 +663,29 @@ export class Houses {
         }
       }
     }
-    near.list.sort((a, b) => a.dist - b.dist);
-    for (const p of [this.facade, this.glass, this.shop]) p.show(seen);
-    this.pitched.show(seen);
-    this.crown.show(seen);
+    for (const p of [this.facade, this.glass, this.shop, this.pitched]) p.show(seen);
   }
-  /** Навесное: свои списки, можно показать следующим кадром. */
-  showParts() {
-    for (const p of [this.trim, this.fine, ...Object.values(this.kits)]) p.show(this.near.list);
+  /** Навесное — только там, куда смотрит камера, с запасом по углу. Вид: точка в координатах города, курс и полуугол. */
+  showParts(v: View) {
+    const { near, blocks } = this;
+    near.reset();
+    blocks.reset();
+    for (const { key, dist } of this.seen) {
+      const l = this.chunks.get(key);
+      if (!l) continue;
+      let any = false;
+      for (const c of l) {
+        let on = false;
+        for (let j = 0; j < c.pts.length && !on; j += 2) on = inView(v, c.pts[j], c.pts[j + 1], 26);
+        if (!on) continue;
+        any = true;
+        near.push(c.key, c.dist);
+      }
+      if (any) blocks.push(key, dist);
+    }
+    near.list.sort((a, b) => a.dist - b.dist);
+    for (const p of this.parted) p.show(near.list);
+    for (const p of [this.crown, ...this.kits.billboard.pools, ...this.kits.billboardLo.pools]) p.show(blocks.list);
   }
   shift(dx: number, dz: number) {
     for (const p of this.all) p.shift(dx, dz);

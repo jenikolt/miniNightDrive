@@ -84,7 +84,8 @@ export class Driver {
   // ——— просьбы игрока
   wish(t: Turn) {
     this.car.wish = t;
-    if (!(this.at instanceof Along) || this.plan?.turn === t) return;
+    // у бордюра желание ждёт: сначала встанем, потом решим
+    if (!(this.at instanceof Along) || this.plan?.turn === t || this.car.mode === 'stopping') return;
     const p = this.route.plan(this.at, t);
     if (p && this.fits(p, true)) this.accept(p);
   }
@@ -100,8 +101,13 @@ export class Driver {
       c.mode = 'stopping';
       return;
     }
+    // начатое перестроение закончим, задуманное отменим
+    const { at } = this,
+      plans = at instanceof Along ? at.shifts : [];
+    if (at instanceof Along) at.shifts = plans.filter(q => q.at < this.v);
     this.foresee(LOOK);
     const h = park(this.city, this.route, this.ahead(), c.speed, x => this.reach(x), x => this.speedAt(x));
+    if (at instanceof Along && h?.on !== at) at.shifts = plans;
     if (!h) {
       this.later = 'stop';
       return;
@@ -110,6 +116,7 @@ export class Driver {
     this.halt = { ...h, left: h.x };
     if (h.on !== this.at) {
       if (this.at instanceof Along && !this.set) this.commit();
+      this.shiftTo(h.on, h.off, h.v - h.ramp - 2, h.ramp);
       return;
     }
     // встаём до перекрёстка: поворот откладывается
@@ -132,7 +139,10 @@ export class Driver {
       this.halt = null;
       c.mode = 'drive';
       this.drop(e => e.u.kind === 'halt' || (e.u.kind === 'signal' && !e.fired));
-      if (h.on !== this.at) return;
+      if (h.on !== this.at) {
+        h.on.shifts = [];
+        return;
+      }
       this.rejoin();
       this.blink(0, 0.6);
       return;
@@ -165,7 +175,7 @@ export class Driver {
       d = p.cross.from - this.v,
       vt = p.cross.speed;
     if (d < 0.5 || a.settled > p.cross.from) return false;
-    if (Math.abs(p.lane - a.target) > 0.05 && d < 25 + Math.max(v, a.settled - this.v)) return false;
+    if (Math.abs(p.lane - a.target) > 0.05 && d < 27 + Math.max(v * 1.6, a.settled - this.v)) return false;
     if (p.turn === 'straight') return true;
     if (v > vt && (v * v - vt * vt) / (2 * d) > 2) return false;
     return d / Math.max(2, (v + vt) / 2) + this.wait > (asked ? 3.1 : 3.6);
@@ -175,13 +185,13 @@ export class Driver {
       list = this.route.prefer(a, this.car.odo);
     this.set = false;
     this.plan = null;
-    if (this.car.wish) list.unshift(this.car.wish);
+    if (this.car.wish) list.unshift(this.car.wish, ...(this.car.wish === 'back' ? this.route.roomy(a) : []));
     for (const t of list) {
       const p = this.route.plan(a, t);
       if (p && this.fits(p, false)) return this.accept(p);
     }
     // перекрёсток совсем рядом: прямо, как едем
-    this.accept(this.route.plan(a, 'straight')!);
+    this.accept(this.route.plan(a, 'straight', true)!);
   }
   private accept(p: Plan) {
     const { car } = this,
@@ -208,7 +218,7 @@ export class Driver {
       d = p.cross.from - this.v;
     this.set = true;
     if (Math.abs(p.lane - a.target) > 0.01) {
-      const at = Math.max(a.settled, this.v + Math.min(v * 1.5, Math.max(v * 1.1, d - 38)));
+      const at = Math.max(a.settled, this.v + Math.min(v * 1.5, Math.max(v * 1.3, d - 40)));
       this.shiftTo(a, p.lane, at, Math.min(46, p.cross.from - at - 0.5));
     }
     if (p.turn === 'straight') return;
@@ -222,9 +232,9 @@ export class Driver {
     const a = this.at as Along,
       v = this.car.speed,
       off = LANE[a.street.kind].outer,
-      at = this.v + Math.max(0.6, v * 1.1),
-      room = a.end - this.route.mouth(a) - 4 - at;
-    this.shiftTo(a, off, at, clamp(shiftLen(off - a.target, Math.max(6, v)), 9, Math.max(12, room)));
+      at = this.v + Math.max(0.6, v * 1.4),
+      room = a.end - this.route.mouth(a) - 0.6 - at;
+    this.shiftTo(a, off, at, Math.max(3, Math.min(shiftLen(off - a.target, Math.max(6, v)), room)));
     this.decide();
   }
   /** Куски пути впереди: кусок и сколько метров до его начала (отрицательно — уже едем). */
@@ -248,7 +258,7 @@ export class Driver {
     let v = this.pace,
       ff = 0;
     if (x < x0) {
-      const vt = cross.turn === 'straight' ? Math.min(this.nextPace, v) * 0.94 : cross.speed,
+      const vt = cross.turn === 'straight' ? Math.min(this.nextPace * 0.94, v * 0.94, cross.speed) : cross.speed,
         e = Math.sqrt(vt * vt + 2 * BRAKE * Math.max(0, x0 - x - 1.5));
       if (e < v) {
         v = e;
@@ -257,7 +267,7 @@ export class Driver {
       // на перестроении руль успевает только до этой скорости
       for (const q of (at as Along).shifts)
         if (x + this.v < q.at + q.len) {
-          const top = shiftSpeed(q.by, q.len),
+          const top = Math.max(1.2, shiftSpeed(q.by, q.len)),
             d = q.at - this.v - x,
             t = d > 0 ? Math.sqrt(top * top + 2 * BRAKE * d) : top;
           if (t < v) {
@@ -266,7 +276,7 @@ export class Driver {
           }
         }
     } else if (x < x0 + cross.end) {
-      if (cross.turn === 'straight') v = Math.min(this.nextPace, v) * 0.94;
+      if (cross.turn === 'straight') v = Math.min(this.nextPace * 0.94, v * 0.94, cross.speed);
       else {
         const rest = x0 + cross.end - x;
         v = cross.speed * (rest < cross.exit * 0.4 ? 1.4 - rest / cross.exit : 1);
@@ -390,7 +400,8 @@ export class Driver {
         continue;
       }
       const from = this.scanned,
-        sign = k > 0 ? 1 : -1;
+        sign = k > 0 ? 1 : -1,
+        now = from <= path + 0.5 ? this.events.find(e => e.u.kind === 'bend' && e.fired && e.u.dir === -sign) : undefined;
       let peak = k,
         to = from;
       while (to < from + 90 && to < edge) {
@@ -399,9 +410,15 @@ export class Driver {
         if (Math.abs(q) > Math.abs(peak)) peak = q;
         to += 1;
       }
+      this.scanned = Math.max(to, from + 1);
+      if (now) {
+        // уже поворачиваем в эту сторону: то же движение, новая длина
+        now.u.sec = -now.u.in + this.reach(to - path);
+        now.u.steer = wheel(peak);
+        continue;
+      }
       const t = this.reach(from - path);
       this.event('bend', t, Math.max(0.6, this.reach(to - path) - t), sign > 0 ? -1 : 1, undefined, { steer: wheel(peak) }).at = from;
-      this.scanned = Math.max(to, from + 1);
     }
   }
   /** Встали: ручник, нейтраль, поворотник. */
@@ -497,7 +514,6 @@ export class Driver {
     this.pace = this.nextPace;
     this.drop(e => e.u.kind === 'turn');
     if (this.halt?.on === a) {
-      this.shiftTo(a, this.halt.off, this.halt.v - this.halt.ramp - 2, this.halt.ramp);
       this.decide();
       this.blink(1, 0.35);
       return;

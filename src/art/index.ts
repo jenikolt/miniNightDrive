@@ -61,8 +61,8 @@ export function createArt(ctx: Ctx): Art {
         m = car.matrix;
       ART[A.TIME].set(t % 3600, env.rain, env.wet, env.haze);
       mix(A.ZEN, 'zen', 1);
-      mix(A.HOR, 'hor', 0.85 + 0.5 * env.haze);
-      mix(A.GLOW, 'glow', 0.55 + 0.3 * env.haze);
+      mix(A.HOR, 'hor', 0.62 + 0.4 * env.haze);
+      mix(A.GLOW, 'glow', 0.48 + 0.24 * env.haze);
       ART[A.ZEN].w = ctx.settings.calm ? 1 : 0;
       // на границе видимости дымка закрывает всё: exp(−x^1.5) при x = 2.7 — около процента
       ART[A.HOR].w = (2.7 + env.haze) / quality.see;
@@ -73,8 +73,8 @@ export function createArt(ctx: Ctx): Art {
       ART[A.HLD].set(v.x, v.y, v.z, 0);
       ART[A.VEL].set(v.x * car.speed, v.y * car.speed, v.z * car.speed, car.odo % 4096);
       const on = car.rpm > 0.01 ? 1 : 0.3;
-      ART[A.DIAL].set(dial.r * 0.85 * on, dial.g * 0.85 * on, dial.b * 0.85 * on, 0);
-      ART[A.SCALE].set(scale.r * 0.5, scale.g * 0.5, scale.b * 0.5, 0);
+      ART[A.DIAL].set(dial.r * 0.42 * on, dial.g * 0.42 * on, dial.b * 0.42 * on, 0);
+      ART[A.SCALE].set(scale.r * 0.3, scale.g * 0.3, scale.b * 0.3, 0);
       const e = camera.matrixWorld.elements;
       ART[A.EYE].set(e[12], e[13], e[14], env.outside);
       ART[A.ORG].set(((origin.x % 1024) + 1024) % 1024, ((origin.z % 1024) + 1024) % 1024, 0, 0);

@@ -32,14 +32,42 @@ export function parts(root: THREE.Object3D, skip: readonly string[] = []) {
   walk(root);
   return [...bins].map(([mat, l]) => ({ mat, geo: l.length > 1 ? (mergeGeometries(l) ?? l[0]) : l[0] }));
 }
+/** Эти материалы светятся или прозрачны и рисуются отдельно; остальное склеивается в одну сетку с цветом в вершинах. */
+const APART = /glow|glass|vendingFace|^sign$/;
+const solids = new WeakMap<Ctx, THREE.Material>();
+/** Общий материал склеенных предметов: цвет — в вершинах, поверх него краска экземпляра. */
+function solid(ctx: Ctx) {
+  let m = solids.get(ctx);
+  if (!m) {
+    const q = ctx.mats.get('metalPaint').clone() as THREE.MeshStandardMaterial;
+    q.vertexColors = true;
+    q.side = THREE.DoubleSide;
+    q.color?.set(0xffffff);
+    q.name = 'metalPaint';
+    solids.set(ctx, (m = q));
+  }
+  return m;
+}
+/** Вписать цвет материала в вершины. */
+function dye(g: THREE.BufferGeometry, c: THREE.Color, k = 1) {
+  const n = g.attributes.position.count,
+    a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r * k, c.g * k, c.b * k], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
 export interface PropOptions extends PoolOptions {
   skip?: string[];
   /** Замена, пока модели нет: материал и размеры коробки. */
   box?: [MatName, number, number, number];
+  /** Не рисовать в отражении дороги. */
+  flat?: boolean;
   /** Только эти узлы модели. */
   only?: string[];
   /** Материал, который красит цвет экземпляра. */
   tint?: MatName;
+  /** Краска экземпляра — отдельной сеткой: хром и стёкла рядом не красятся. Иначе красится вся склейка. */
+  split?: boolean;
 }
 /** Предмет из модели: по запасу на материал. */
 export class PropPool {
@@ -65,11 +93,25 @@ export class PropPool {
       const [mat, w, h, d] = o.box ?? ['metalDark', 0.5, 0.5, 0.5];
       list = [{ mat: ctx.mats.get(mat), geo: new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0) }];
     }
+    const white = new THREE.Color(1, 1, 1),
+      paint = o.tint && ctx.mats.get(o.tint),
+      lump: THREE.BufferGeometry[] = [],
+      coat: THREE.BufferGeometry[] = [],
+      out: { mat: THREE.Material; geo: THREE.BufferGeometry; tint: boolean }[] = [];
     for (const { mat, geo } of list) {
-      const tint = !!o.tint && mat === ctx.mats.get(o.tint),
-        p = new Pool(geo, mat, { ...o, attrs: tint ? { instanceColor: 3 } : undefined });
+      const c = (mat as THREE.MeshStandardMaterial).color ?? white;
+      if (APART.test(mat.name)) out.push({ mat, geo, tint: false });
+      else if (mat === paint) (o.split ? coat : lump).push(dye(geo, white));
+      // вся склейка красится: некрашеное заранее светлее на среднюю краску
+      else lump.push(dye(geo, c, paint && !o.split ? 4 : 1));
+    }
+    if (coat.length) out.push({ mat: solid(ctx), geo: mergeGeometries(coat)!, tint: true });
+    if (lump.length) out.push({ mat: solid(ctx), geo: mergeGeometries(lump)!, tint: !!paint && !o.split });
+    for (const { mat, geo, tint } of out) {
+      const p = new Pool(geo, mat, { ...o, attrs: tint ? { instanceColor: 3 } : undefined });
       if (tint) p.mesh.instanceColor = p.mesh.geometry.getAttribute('instanceColor') as THREE.InstancedBufferAttribute;
       p.mesh.name = 'decor:' + name + ':' + mat.name;
+      p.mesh.userData.noMirror = !!o.flat;
       ctx.scene.add(p.mesh);
       this.pools.push(p);
       this.tinted.push(tint);

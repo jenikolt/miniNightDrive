@@ -14,6 +14,8 @@ COL.update(dash=(.075, .07, .072), dashHard=(.05, .048, .05), dashTrim=(.42, .3,
     cassette=(.62, .58, .5), mirrorGlass=(.35, .42, .5), carGlass=(.6, .7, .75, .18), carPaint=(.09, .12, .2), paperTag=(.8, .74, .6),
     skin=(.72, .47, .34), nail=(.82, .58, .48), sleeve=(.065, .07, .095), cuff=(.045, .048, .066), watchCase=(.62, .62, .62),
     watchFace=(.75, .72, .62), watchStrap=(.12, .07, .045), glowWarm=(1, .8, .5), glowRed=(1, .15, .1))
+HI_MODELS['hands'] = ['handR', 'sleeve', 'watch']
+HI_MODELS['cabin'] = ['wheel', 'cabinShell', 'shifter', 'handbrake', 'dials', 'stereo', 'mirror', 'ignition', 'carBody']
 METAL = (*METAL, 'chrome', 'watchCase')
 
 def nrm(v): v = np.asarray(v, float); return v / np.linalg.norm(v)

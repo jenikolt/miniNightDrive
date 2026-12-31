@@ -32,14 +32,14 @@ export const REACH: Record<string, readonly [number, number]> = {
 /** Улица: что годится району. Вероятности двух сторон перемножаются. */
 export const STREET: Record<string, W<StreetKind>> = {
   neon: { street: 6, lane: 2.5, avenue: 1.5 },
-  lanes: { street: 2.2, lane: 7, avenue: 0.2 },
-  downtown: { street: 4, lane: 0.3, avenue: 6 },
+  lanes: { street: 2, lane: 10, avenue: 0.1 },
+  downtown: { street: 3, lane: 0.15, avenue: 10 },
   plain: { street: 7, lane: 2, avenue: 1 },
 };
 /** Продолжение той же линии за перекрёстком: проспект редко обрывается. */
 export const ALONG: Record<StreetKind, Record<StreetKind, number>> = {
   avenue: { avenue: 12, street: 1, lane: 0.05 },
-  street: { avenue: 0.5, street: 5, lane: 1 },
+  street: { avenue: 0.6, street: 3.5, lane: 1.2 },
   lane: { avenue: 0.05, street: 1, lane: 4 },
 };
 /** Параллельная улица через квартал: проспекты не идут подряд. */
@@ -178,7 +178,7 @@ export const BASE_STYLE: Partial<Record<HouseStyle, W<BaseKind>>> = {
   brick: { house: 0.3 },
 };
 /** Особые дома: не ближе стольких метров друг к другу и как охотно ставить, когда можно. */
-export const SPECIAL = { hotel: { apart: 480, p: 0.16 }, konbini: { apart: 260, p: 0.1 } } as const;
+export const SPECIAL = { hotel: { apart: 170, p: 0.4 }, konbini: { apart: 100, p: 0.35 } } as const;
 
 /** Погода: переходы и длина, с. Дождь — самая частая ночь. */
 export const WEATHER: Record<WeatherId, { next: W<WeatherId>; sec: readonly [number, number]; rain: number; wet: number; haze: number }> = {

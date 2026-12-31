@@ -97,7 +97,7 @@ def hand_field(P):
     for n in FOUR:
         q = CHAIN[n][0][0]
         d = smin(d, egg(P, q + (0, .0042, .0010), (.0078, .0072, .0095)), .008)                        # костяшка
-        d = smin(d, cone(P, (q[0] * .30 + .001, .0125, -.010), q + (0, .0092, .008), .0012, .0022), .009)  # сухожилие
+        d = smin(d, cone(P, (q[0] * .30 + .001, .0125, -.010), q + (0, .0086, .008), .0012, .0021), .009)  # сухожилие
     for m, n in zip(FOUR[:-1], FOUR[1:]):                                                             # ямки между костяшками
         q = (CHAIN[m][0][0] + CHAIN[n][0][0]) / 2
         d = smax(d, -egg(P, q + (0, .0165, .004), (.0042, .0070, .0110)), .007)
@@ -114,7 +114,7 @@ def hand_detail(P):
     """Глубина мелких складок, м (наружу +): поперечные у суставов, морщины на косточках, линии ладони, вены."""
     P = np.asarray(P, float)
     h = np.zeros(P.shape[:-1])
-    wob = .0006 * np.sin(P[..., 0] * 900 + P[..., 2] * 260) + .0003 * np.sin(P[..., 0] * 2300 + 1.3)
+    wob = .00045 * np.sin(P[..., 0] * 420 + P[..., 2] * 160) + .00016 * np.sin(P[..., 0] * 1100 + P[..., 1] * 500 + 1.3)
     D = np.stack([np.min([cone(P, JOINT[n][i], JOINT[n][i + 1], 0, 0) / CHAIN[n][3][i] for i in range(0 if n != 'thumb' else 1, 3)], 0) for n in CHAIN], -1)
     own = D.argmin(-1)
     for fi, n in enumerate(CHAIN):
@@ -130,9 +130,10 @@ def hand_detail(P):
             pal, dor = ss(.15, -.35, u), ss(.25, .75, u)
             f = -.00055 * pal * groove(s - .0006, .00055)
             if i == 1: f = f - .00035 * pal * groove(s + .0024, .0005)
-            k = R[i] * .20                                                                            # овальные кольца на тыле сустава
+            k = R[i] * .235                                                                           # овальные кольца на тыле сустава
             e = np.abs(s) + v * v * R[i] * .16
-            f = f - .00026 * dor * (1 - ss(.62, .95, v)) * (.5 - .5 * np.cos(e / k * 2 * PI)) * ss(R[i] * .85, R[i] * .35, e)
+            e = e + .00035 * np.sin(v * 5 + 11 * i + fi * 2.1 + s * 700)
+            f = f - .00021 * dor * (1 - ss(.45, .95, v)) * (.5 - .5 * np.cos(e / k * 2 * PI)) ** 2 * ss(R[i] * .85, R[i] * .30, e) * (.6 + .4 * np.sin(v * 4 + fi))
             h = h + np.where(near, f, 0)
         q = P - p[0] - ds[0] * (R[0] * (1.55 if n != 'thumb' else 0))                                  # складка у основания пальца
         if n != 'thumb':
@@ -153,7 +154,7 @@ def hand_detail(P):
         d2 = np.full(P.shape[:-1], 9.)
         for a, b in zip(L[:-1], L[1:]):
             w = b - a; t = np.clip(((P[..., [0, 2]] - a) @ w) / (w @ w), 0, 1); d2 = np.minimum(d2, ((P[..., [0, 2]] - a - t[..., None] * w) ** 2).sum(-1))
-        h = h + .00045 * back * np.exp(-d2 / .0016 ** 2)
+        h = h + .00042 * back * np.exp(-d2 / .0019 ** 2) * ss(.055, .010, P[..., 2]) * (.65 + .35 * np.sin(P[..., 2] * 210 + P[..., 0] * 90))
     return h
 
 def fgrad(f, P, e=4e-4):
@@ -214,14 +215,14 @@ def near_joint(V):
     q = np.zeros(len(V))
     for n in CHAIN:
         for i in range(3 if n != 'thumb' else 3): q = np.maximum(q, np.exp(-(np.linalg.norm(V - JOINT[n][i], axis=1) / (CHAIN[n][3][i] * 1.15)) ** 2))
-    return q * .75 + .25 * (V[:, 2] < -.03)
+    return q * .75 + .25 * (V[:, 2] < .055)
 
 def nail(n):
     """Ноготь: выпуклая пластинка на поверхности с утопленной каймой. V, N, F, UV."""
     p, ds, ns, R = CHAIN[n]
     up, ax, w0, th = -ns[2], ds[2], R[3], n == 'thumb'
     side = np.cross(up, ax)
-    W, L0, c, NU, NV = w0 * (.90 if th else .86), w0 * (1.05 if th else 1.12), p[3] - ax * w0 * (.08 if th else .22), pick(6, 12), pick(6, 12)
+    W, L0, c, NU, NV = w0 * (.90 if th else .86), w0 * (1.05 if th else 1.12), p[3] - ax * w0 * (.08 if th else .22), pick(6, 10), pick(6, 10)
     u, v = np.meshgrid(np.linspace(-1, 1, NU + 1), np.linspace(-1, 1, NV + 1))
     k = 1 - np.abs(v) ** np.where(v < 0, 5, 3.4) * np.where(v < 0, .34, .40)
     qx, qz = u * W * k, v * L0 + np.where(v > 0, -.12, .12) * L0 * u * u * np.abs(v)
@@ -294,7 +295,7 @@ def handR(p):
     lo, hi = (-.088, -.075, -.196), (.058, .05, .166)
     V, F = field_mesh(hand_field, lo, hi, pick(.0015, .0011))
     V = fsnap(hand_field, V, 2)
-    V, F = decimate(V, F, pick(3500, 12500), near_joint)
+    V, F = decimate(V, F, pick(3500, 11200), near_joint)
     V = relax(V, F, hand_field, 4, free=V[:, 2] < .15)
     F = F[~(V[F][:, :, 2].min(1) > .1545)]                     # торец предплечья открыт, он в рукаве
     use = np.unique(F); inv = np.full(len(V), -1); inv[use] = np.arange(len(use)); V, F = V[use], inv[F]
@@ -377,6 +378,9 @@ def hand_uv(V, N, F):
         a0, b0 = a - a.mean(0), b - b.mean(0)
         u, w, vt = np.linalg.svd(a0.T @ b0)
         c = a0 @ (u @ vt)
+        wy = np.interp(0, *zip(*sorted(((z, y) for z, y in ((np.median(b[np.abs(b[:, 1] - z) < .008][:, 1]), np.median(c[np.abs(b[:, 1] - z) < .008][:, 1])) for z in (-.03, 0, .03))))))
+        w0 = wy - .115
+        c[:, 1] = np.where(c[:, 1] < w0, w0 + (c[:, 1] - w0) * .30, c[:, 1])   # предплечье в рукаве: места на карте втрое меньше
         lo, hi = c.min(0), c.max(0)
         k = min(.48 / (hi - lo)[0], .98 / (hi - lo)[1])
         out[q] = ((c - (lo + hi) / 2) * k + (x0 + .25, .5)).reshape(-1, 3, 2)

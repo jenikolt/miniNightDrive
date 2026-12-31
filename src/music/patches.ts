@@ -42,7 +42,7 @@ export function patches(keys = 'ep'): Record<Exclude<Inst, 'drum' | 'ghost' | 's
     gtrLong: { set: 'guitar', bus: 'guitar', gain: 0.55, att: 0.001, rel: 0.12, pan: -0.38, cut: [3500, 9000], layer: 2, rev: 0.22 },
     gtrLead: { set: 'guitar', bus: 'lead', gain: 1.15, att: 0.001, rel: 0.09, pan: -0.06, cut: [3000, 7500], layer: 2, vib: [9, 5.1, 0.28], rev: 0.28 },
     vibes: { set: 'vibes', bus: 'lead', gain: 0.95, att: 0.001, rel: 0.3, pan: 0.08, cut: [5000, 12000], rev: 0.3 },
-    synth: { set: 'synth', bus: 'lead', gain: 0.6, att: 0.02, rel: 0.09, pan: 0, cut: [1900, 5200], env: [1.6, 0.25], vib: [16, 5.4, 0.3], rev: 0.28 },
+    synth: { set: 'synth', bus: 'lead', gain: 1.05, att: 0.02, rel: 0.09, pan: 0, cut: [1900, 5200], env: [1.6, 0.25], vib: [16, 5.4, 0.3], rev: 0.28 },
     bell: { set: 'bell', bus: 'bell', gain: 0.6, att: 0.001, rel: 0.4, pan: 0.2, cut: [6000, 13000], rev: 0.34 },
   };
 }
@@ -52,18 +52,18 @@ export const KIT: Record<number, { set: string; layers?: number[]; gain: number;
   37: { set: 'rim', gain: 0.42, pan: 0.05, rev: 0.22 },
   38: { set: 'snare', layers: [0, 1, 2], gain: 0.8, pan: 0, rev: 0.07 },
   39: { set: 'perc', layers: [2, 3], gain: 0.42, pan: -0.06, rev: 0.16 },
-  42: { set: 'hat', layers: [0, 1, 2], gain: 0.2, pan: 0.22, rev: 0.02 },
-  46: { set: 'open', layers: [0, 1], gain: 0.2, pan: 0.22, rev: 0.03, choke: true },
-  49: { set: 'crash', gain: 0.24, pan: -0.1, rev: 0.12 },
+  42: { set: 'hat', layers: [0, 1, 2], gain: 0.3, pan: 0.22, rev: 0.02 },
+  46: { set: 'open', layers: [0, 1], gain: 0.28, pan: 0.22, rev: 0.03, choke: true },
+  49: { set: 'crash', gain: 0.3, pan: -0.1, rev: 0.12 },
   51: { set: 'open', layers: [0], gain: 0.12, pan: -0.25, rev: 0.05 },
   45: { set: 'tom', layers: [0], gain: 0.75, pan: 0.35, rev: 0.1 },
   47: { set: 'tom', layers: [1], gain: 0.72, pan: 0, rev: 0.1 },
   50: { set: 'tom', layers: [2], gain: 0.7, pan: -0.35, rev: 0.1 },
-  70: { set: 'perc', layers: [0, 1], gain: 0.2, pan: -0.32, rev: 0.05 },
+  70: { set: 'perc', layers: [0, 1], gain: 0.3, pan: -0.32, rev: 0.05 },
   61: { set: 'perc', layers: [4, 5], gain: 0.4, pan: -0.4, rev: 0.12 },
   64: { set: 'perc', layers: [6, 7], gain: 0.38, pan: -0.25, rev: 0.12 },
   63: { set: 'perc', layers: [8, 9], gain: 0.34, pan: 0.3, rev: 0.12 },
   62: { set: 'perc', layers: [10], gain: 0.3, pan: 0.3, rev: 0.1 },
 };
 /** Громкость шин. */
-export const LEVEL: Record<BusName, number> = { drums: 0.62, bass: 0.62, keys: 0.6, guitar: 0.55, pad: 0.42, lead: 0.72, bell: 0.55 };
+export const LEVEL: Record<BusName, number> = { drums: 0.44, bass: 0.6, keys: 1, guitar: 1.7, pad: 1.15, lead: 0.8, bell: 0.95 };

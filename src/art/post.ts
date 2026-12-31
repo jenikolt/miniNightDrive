@@ -67,6 +67,8 @@ export function createPost(ctx: Ctx): Post | null {
         // угол стекла сбоку или за головой: край кадра с этой стороны открыт
         if (corner.x < 0) x0 = -1;
         else x1 = 1;
+        if (corner.y < 0) y0 = -1;
+        else y1 = 1;
         continue;
       }
       corner.applyMatrix4(e.projectionMatrix);

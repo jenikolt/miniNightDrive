@@ -8,17 +8,17 @@ const want = process.argv[2]?.startsWith('--') ? null : process.argv[2],
   /** Дворники: ход 0.8 с, пауза pause с. */
   wiper = pause => `const T=${1.6 + pause},x=t%T;car.wiper=x<.8?.5-.5*Math.cos(x/.8*Math.PI):x<1.6?.5+.5*Math.cos((x-.8)/.8*Math.PI):0;`;
 export const SCENES = {
-  'неон-дождь': { car: { speed: 11, rpm: 0.36, wipers: true }, env: { rain: 0.7, wet: 1, mood: only('neon') }, step: `(t,car)=>{${wiper(0.8)}}` },
-  'ливень-центр': { car: { speed: 14, rpm: 0.38, wipers: true }, env: { rain: 1, wet: 1, mood: only('downtown') }, step: `(t,car)=>{${wiper(0)}}` },
-  'морось-окраина': { car: { speed: 8, rpm: 0.3, wipers: true }, env: { rain: 0.25, wet: 0.8, mood: only('lanes') }, step: `(t,car)=>{${wiper(3)}}` },
-  'сухо-окраина': { car: { speed: 8, rpm: 0.3 }, env: { mood: only('lanes') } },
-  'сухо-набережная': { car: { speed: 17, rpm: 0.4 }, env: { mood: only('plain') } },
-  'под-мостом': { car: { speed: 11, rpm: 0.36 }, env: { rain: 0.8, wet: 0.7, cover: 1, mood: only('plain') } },
-  разгон: { car: { speed: 2, rpm: 0.2 }, env: { rain: 0.4, wet: 1, mood: only('neon') }, step: `(t,car)=>{const g=(t%4)/4;car.accel=g<.85?1.6:0;car.shifting=g>.85?1:0;car.rpm=g<.85?.22+g*.4:.56-(g-.85)*2.2;car.speed=2+t*1.1}` },
+  'неон-дождь': { car: { speed: 11, rpm: 0.55, wipers: true }, env: { rain: 0.7, wet: 1, mood: only('neon') }, step: `(t,car)=>{${wiper(0.8)}}` },
+  'ливень-центр': { car: { speed: 15, rpm: 0.56, wipers: true }, env: { rain: 1, wet: 1, mood: only('downtown') }, step: `(t,car)=>{${wiper(0)}}` },
+  'морось-окраина': { car: { speed: 9.5, rpm: 0.48, wipers: true }, env: { rain: 0.25, wet: 0.8, mood: only('lanes') }, step: `(t,car)=>{${wiper(3)}}` },
+  'сухо-окраина': { car: { speed: 9.5, rpm: 0.48 }, env: { mood: only('lanes') } },
+  'сухо-набережная': { car: { speed: 16, rpm: 0.6 }, env: { mood: only('plain') } },
+  'под-мостом': { car: { speed: 11, rpm: 0.55 }, env: { rain: 0.8, wet: 0.7, cover: 1, mood: only('plain') } },
+  разгон: { car: { speed: 2, rpm: 0.2 }, env: { rain: 0.4, wet: 1, mood: only('neon') }, step: `(t,car)=>{const g=(t%4)/4;car.accel=g<.85?1.6:0;car.shifting=g>.85?1:0;car.rpm=g<.85?.35+g*.55:.82-(g-.85)*2.6;car.speed=2+t*1.1}` },
   светофор: { car: { speed: 0, rpm: 0.12 }, env: { rain: 0.5, wet: 1, mood: only('neon') } },
-  'стоим-в-салоне': { car: { rpm: 0, mode: 'parked', stop: { scene: 'street' } }, env: { rain: 0.6, wet: 1, mood: only('lanes') } },
-  'снаружи-гостиница': { car: { rpm: 0, mode: 'parked', stop: { scene: 'hotel' } }, env: { rain: 0.5, wet: 1, outside: 1, mood: only('neon') } },
-  'снаружи-сухо': { car: { rpm: 0, mode: 'parked', stop: { scene: 'konbini' } }, env: { outside: 1, mood: only('lanes') } },
+  'стоим-в-салоне': { car: { rpm: 0.12, mode: 'parked', stop: { scene: 'street' } }, env: { rain: 0.6, wet: 1, mood: only('lanes') } },
+  'снаружи-гостиница': { car: { rpm: 0.12, mode: 'parked', stop: { scene: 'hotel' } }, env: { rain: 0.5, wet: 1, outside: 1, mood: only('neon') } },
+  'снаружи-сухо': { car: { rpm: 0.12, mode: 'parked', stop: { scene: 'konbini' } }, env: { outside: 1, mood: only('lanes') } },
 };
 /** Среднее и самое громкое окно 0.4 с, дБ на слух. */
 const bed = d => loud(d.subarray(SR), true),
