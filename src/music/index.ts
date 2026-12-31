@@ -1,5 +1,4 @@
 // Проигрыватель: поток src/music/worker.ts сочиняет и считает звук, здесь — очередь кусков и точное место в песне.
-import { NOTES, type SetName } from './notes';
 import type { Beat, TapeId } from './schema';
 import type { FromWorker, Mark, ToWorker } from './worker';
 declare const __WORKER__: string;
@@ -32,8 +31,8 @@ interface Run {
   told: number;
   nodes: Set<AudioBufferSourceNode>;
 }
-/** out — узел магнитолы в звуковом движке. Плёнка и динамики уже в звуке. */
-export function createPlayer(ac: AudioContext, out: AudioNode, url: (path: string) => string): MusicPlayer {
+/** out — узел магнитолы в звуковом движке. Плёнка и динамики уже в звуке. Файлов нет: всё синтезируется, путь к ним (третий параметр) не нужен. */
+export function createPlayer(ac: AudioContext, out: AudioNode, _url?: (path: string) => string): MusicPlayer {
   const b: Beat = { playing: false, beat: 0, bar: 0, bpm: 96, section: 'intro', title: '', tape: 'evening' },
     heard: ((title: string, tape: TapeId) => void)[] = [],
     rate = ac.sampleRate,
@@ -44,27 +43,13 @@ export function createPlayer(ac: AudioContext, out: AudioNode, url: (path: strin
     run: Run | null = null,
     ids = 0,
     worst = 0;
-  const post = (m: ToWorker, t: Transferable[] = []) => worker?.postMessage(m, t);
+  const post = (m: ToWorker) => worker?.postMessage(m);
   function load() {
     if (worker || !__WORKER__) return;
     const u = URL.createObjectURL(new Blob([__WORKER__], { type: 'text/javascript' }));
     worker = new Worker(u);
     worker.onmessage = (e: MessageEvent<FromWorker>) => chunk(e.data);
-    void (async () => {
-      // по одному набору: раскодированное сразу уходит в поток
-      for (const name of Object.keys(NOTES) as SetName[])
-        try {
-          const r = await fetch(url(`audio/notes/${name}.mp3`));
-          if (!r.ok) throw new Error(String(r.status));
-          const d = await ac.decodeAudioData(await r.arrayBuffer()),
-            pcm = d.getChannelData(0).slice();
-          post({ k: 'notes', name, rate: d.sampleRate, pcm }, [pcm.buffer]);
-        } catch (e) {
-          console.warn(`музыка: нет набора ${name}`, e);
-        }
-      ready = true;
-      if (want) begin(want, 0);
-    })();
+    ready = true;
   }
   const open = (from: number): Run => {
     const gain = ac.createGain();
@@ -93,8 +78,10 @@ export function createPlayer(ac: AudioContext, out: AudioNode, url: (path: strin
     if (!run || !ready) return;
     const ahead = Number.isNaN(run.base) ? 0 : run.base + run.put / rate - ac.currentTime;
     while (run.asked < 2 && ahead + run.asked * CHUNK < AHEAD) {
+      // первый кусок короткий: песня звучит сразу
+      const first = !run.asked && !run.put;
       run.asked++;
-      post({ k: 'need', run: run.id, frames });
+      post({ k: 'need', run: run.id, frames: first ? frames >> 1 : frames });
     }
   }
   function chunk(m: FromWorker) {

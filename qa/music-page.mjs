@@ -3,9 +3,11 @@ import esbuild from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { ROOT } from '../tools/music/core.mjs';
+import { core, ROOT } from '../tools/music/core.mjs';
 import { slot } from '../tools/page.mjs';
-const slow = +(process.argv.find(a => a.startsWith('--slow='))?.slice(7) ?? 4),
+/** Подставной случай: по нему node сочинит ту же песню. */
+const DICE = 0.37,
+  slow = +(process.argv.find(a => a.startsWith('--slow='))?.slice(7) ?? 4),
   base = { absWorkingDir: ROOT, bundle: true, write: false, format: 'iife', target: ['es2022', 'safari16.4'], minify: true },
   worker = (await esbuild.build({ ...base, entryPoints: ['src/music/worker.ts'] })).outputFiles[0].text,
   page = (await esbuild.build({ ...base, stdin: { contents: `import { createPlayer } from './src/music'; window.createPlayer = createPlayer;`, resolveDir: ROOT, loader: 'ts' }, define: { __WORKER__: JSON.stringify(worker) } })).outputFiles[0].text,
@@ -31,6 +33,7 @@ try {
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
   const run = f => p.evaluate(f);
+  await p.evaluate(d => void (Math.random = () => d), DICE);
   await run(async () => {
     const ac = (window.ac = new AudioContext()),
       out = ac.createGain();
@@ -56,7 +59,7 @@ try {
     while (!pl.beat().playing && performance.now() - t0 < 30000) await wait(0.02);
     return performance.now() - t0;
   });
-  ok('песня зазвучала', first < 12000, `через ${(first / 1000).toFixed(1)} с`);
+  ok('песня зазвучала', first < 2000, `через ${(first / 1000).toFixed(1)} с`);
   await run(() => wait(16));
   const a = await run(() => {
     const L = [];
@@ -82,28 +85,36 @@ try {
   let e = 0;
   for (const [t, , b, bpm] of a.log) e = Math.max(e, Math.abs(b - a.log[0][2] - ((t - a.log[0][0]) * bpm) / 60));
   ok('доля идёт ровно по часам', e < 0.02, `расхождение ${e.toFixed(4)} доли`);
-  // низкие удары: огибающая ниже 110 Гц, её всплески должны ложиться на шестнадцатые
+  // тот же поток считаем в node и ищем его в записи: сдвиг записи против beat() и есть ошибка доли
   const [t1, , b1, bpm] = a.log[Math.floor(a.log.length / 2)],
     lat = a.out || a.base || 0,
-    beatAt = i => b1 + (((i + f0) / sr - (t1 - lat)) * bpm) / 60,
-    k = 1 - Math.exp((-6.28 * 5000) / sr);
-  let slowE = 0,
-    lp = 0,
-    last = -1e9;
-  const off = [];
-  for (let i = 1; i < x.length; i++) {
-    lp += (x[i] - x[i - 1] - lp) * k;
-    const v = Math.abs(lp);
-    if (v > slowE * 6 && v > 0.03 && i - last > sr * 0.12 && i > s0) {
-      const q = beatAt(i) * 4;
-      off.push(((q - Math.round(q)) * 15) / bpm);
-      last = i;
-    }
-    slowE += (v - slowE) * 0.0006;
+    m = await core(),
+    len = Math.round(24 * sr),
+    ref = new Float32Array(len);
+  let at0 = 0;
+  new m.Deck(sr, (DICE * 2 ** 31) | 0, 'evening').read(ref, new Float32Array(len), len, (_, at) => (at0 = Math.round(at)));
+  const from = Math.round((t1 - lat) * sr) - f0,
+    want = at0 + Math.round(((b1 * 60) / bpm) * sr),
+    corr = d => {
+      let xy = 0,
+        xx = 0,
+        yy = 0;
+      for (let k = 0; k < sr; k++) {
+        const p = x[from + k],
+          q = ref[want + d + k] ?? 0;
+        xy += p * q;
+        xx += p * p;
+        yy += q * q;
+      }
+      return xy / Math.sqrt(xx * yy + 1e-12);
+    };
+  let best = -1,
+    lag = 0;
+  for (let d = -1500; d <= 1500; d++) {
+    const c = corr(d);
+    if (c > best) ((best = c), (lag = d));
   }
-  off.sort((p, q) => p - q);
-  const mid = off[off.length >> 1] ?? 1;
-  ok('удары совпадают с долями', off.length > 8 && Math.abs(mid) < 0.02, `${off.length} ударов, сдвиг ${(mid * 1000).toFixed(1)} мс`);
+  ok('доля точна', best > 0.9 && Math.abs(lag / sr) < 0.01, `сдвиг ${((lag / sr) * 1000).toFixed(2)} мс, сходство с node ${best.toFixed(4)}`);
   ok('расчёт с запасом', a.state.worst < 500, `худшая секунда звука — ${a.state.worst.toFixed(0)} мс (замедление ×${slow} действует только на страницу), запас ${a.state.ahead.toFixed(1)} с`);
   // фон: контекст остановлен — очередь не растёт
   const bg = await run(async () => {

@@ -52,7 +52,7 @@
 | `src/entities`, `qa/hands.mjs`, `docs/HANDS.md` | аниматор |
 | `tools/blender/a_*.py`, `assets/models/{cabin,hands}.glb`, `docs/MODELS-CABIN.md` | модельер А |
 | `tools/blender/b_*.py`, `assets/models/city.glb`, `docs/MODELS-CITY.md` | модельер Б |
-| `src/music` (кроме schema), `tools/music*`, `assets/audio/notes*`, `qa/music*.mjs`, `docs/MUSIC.md` | музыка |
+| `src/music` (кроме schema), `tools/music*`, `qa/music*.mjs`, `docs/MUSIC.md` | музыка |
 | `src/audio`, `tools/audio*`, остальное `assets/audio`, `qa/audio*.mjs`, `docs/AUDIO.md` | звук |
 
 `tools/blender/{common,output,shapes,build}.py` общие: менять по договорённости двух модельеров, не ломая чужого.

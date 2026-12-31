@@ -1,7 +1,7 @@
 // Музыка: сочинение и звук — чистый код, одинаковый в node и в Web Worker. Три шага: план песни → ноты → отсчёты.
 export type TapeId = 'evening' | 'rain' | 'late';
 export type SectionId = 'intro' | 'verse' | 'pre' | 'chorus' | 'solo' | 'break' | 'outro';
-export type Track = 'keys' | 'pad' | 'bass' | 'guitar' | 'lead' | 'drums' | 'bell';
+export type Track = 'keys' | 'pad' | 'bass' | 'lead' | 'drums';
 export interface Note {
   track: Track;
   /** Начало и длина в шестнадцатых от начала песни (дробные — для опозданий исполнителя не нужны: см. late). */

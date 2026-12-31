@@ -1,94 +1,118 @@
-// Музыка: 300 песен на бумаге и три — звуком. node --test qa/music.test.mjs
+// Музыка: 300 песен на бумаге и шесть — звуком, каждая в своём процессе. node --test qa/music.test.mjs
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
-import { album, core, loadBank, loud, mono, peakOf, perform, through } from '../tools/music/play.mjs';
+import { album, core, ROOT } from '../tools/music/core.mjs';
+/** Прежняя музыка (city pop): средний центр тяжести спектра десяти проб с плёнкой, замер qa/music-mix.mjs --files. */
+const OLD = 2481;
 const m = await core(),
   N = 300,
   t0 = performance.now(),
   S = album(m, N, 2026),
   each = (performance.now() - t0) / N,
   mod = x => ((x % 12) + 12) % 12,
-  chordAt = (t, at) => {
-    const s = t.sections.find(s => at >= s.bar * 16 && at < (s.bar + s.bars) * 16);
-    return s.chords[Math.floor((at - s.bar * 16) / 8)];
-  },
   bad = (list, what) => assert.equal(list.length, 0, `${what}: ${list.slice(0, 5).join('; ')} … всего ${list.length}`),
-  name = t => `«${t.title}» (${t.seed})`;
+  name = t => `«${t.title}» (${t.seed})`,
+  /** Шесть песен звуком сразу начинают считаться, пока идут проверки на бумаге. */
+  probe = (i, tape) =>
+    new Promise((ok, no) =>
+      execFile(process.execPath, [path.join(ROOT, 'qa/music-probe.mjs'), `--i=${i}`, `--tape=${tape}`, '--seed=2026'], (e, out) => (e ? no(e) : ok({ tape, ...JSON.parse(out) }))),
+    ),
+  sounds = Promise.all([probe(0, 'evening'), probe(3, 'evening'), probe(11, 'evening'), probe(26, 'evening'), probe(0, 'rain'), probe(1, 'late')]);
+sounds.catch(() => {});
 test('сочинение быстрое и повторимое', () => {
-  assert.ok(each < 250, `${each.toFixed(0)} мс на песню`);
-  const again = album(m, 3, 2026);
-  assert.deepEqual(again[2].notes, S[2].notes);
-  console.log(`  сочинение ${each.toFixed(0)} мс на песню`);
+  assert.ok(each < 60, `${each.toFixed(1)} мс на песню`);
+  assert.deepEqual(album(m, 3, 2026)[2].notes, S[2].notes);
 });
-test('другие кассеты тоже сочиняются', () => {
-  for (const tape of ['rain', 'late']) for (const t of album(m, 20, 3, tape)) assert.ok(t.sec > 180 && t.sec < 300 && t.notes.length > 1500, `${tape} ${t.sec} ${t.notes.length}`);
-});
-test('форма: 3–5 минут, 85–105 ударов, подъём в последнем припеве', () => {
+test('форма, темп 80–96, минор, длина 3–5 минут', () => {
   const o = [];
   for (const t of S) {
-    if (t.sec < 180 || t.sec > 300) o.push(`${name(t)} ${t.sec | 0} с`);
-    if (t.bpm < 85 || t.bpm > 105) o.push(`${name(t)} темп ${t.bpm}`);
-    const c = t.sections.filter(s => s.id === 'chorus');
-    if (c.length < 3 || !(c.at(-1).lift > 0) || c[0].lift) o.push(`${name(t)} припевы ${c.map(s => s.lift)}`);
-    let bar = 0;
+    if (t.sec < 190 || t.sec > 300) o.push(`${name(t)} ${t.sec | 0} с`);
+    if (t.bpm < 80 || t.bpm > 96) o.push(`${name(t)} темп ${t.bpm}`);
+    if (t.sections.filter(s => s.id === 'chorus').length < 2 || t.sections.some(s => s.lift)) o.push(`${name(t)} припевы`);
+    let bar = 0,
+      major = 0,
+      all = 0;
     for (const s of t.sections) {
       if (s.bar !== bar || s.chords.length !== s.bars * 2) o.push(`${name(t)} часть ${s.id}`);
       bar += s.bars;
+      for (const c of s.chords) (all++, (major += c.tones.includes(4) && c.low === c.root ? 1 : 0));
     }
     if (bar !== t.bars) o.push(`${name(t)} такты`);
+    // минор: начинается с минорной тоники, мажорных аккордов меньше половины
+    const c0 = t.sections[0].chords[0];
+    if (c0.root !== t.key || !c0.tones.includes(3) || major / all > 0.5) o.push(`${name(t)} мажора ${((major / all) * 100) | 0} %, начало ${c0.name}`);
   }
   bad(o, 'форма');
 });
 test('ноты в ладу места', () => {
   const o = [];
-  let pass = 0,
-    bass = 0;
   for (const t of S)
     for (const n of t.notes) {
-      if (n.track === 'drums' || n.inst === 'scratch' || n.inst === 'ghost') continue;
-      if (n.track === 'bass') bass++;
-      const c = chordAt(t, n.at),
-        // нота перед самой сменой гармонии может принадлежать следующему аккорду
-        d = n.at % 8 >= 6 && n.at + 2 < t.bars * 16 ? chordAt(t, n.at + 8 - (n.at % 8)) : c;
-      assert.equal(c.scale.length, 7);
-      assert.ok(c.tones.every(x => c.scale.includes(mod(c.root + x))), `лад ${c.name}`);
-      if (n.pass) {
-        pass++;
-        if (n.track !== 'bass') o.push(`${name(t)} проходящая у ${n.track}`);
-        else {
-          // подход обязан прийти полутоном (перед перерывом бас замолкает)
-          const nx = t.notes.find(x => x.inst === 'bass' && x.at > n.at);
-          if (nx && nx.at - n.at <= 3 && Math.abs(nx.key - n.key) > 2) o.push(`${name(t)} подход ${n.key}→${nx.key} на ${n.at}`);
-        }
-      } else if (!c.scale.includes(mod(n.key)) && !d.scale.includes(mod(n.key))) o.push(`${name(t)} ${n.track} ${n.key} на ${n.at} ${c.name}`);
-      if (n.key < 24 || n.key > 104 || !(n.vel > 0 && n.vel <= 1) || !(n.len > 0)) o.push(`${name(t)} нота ${JSON.stringify(n)}`);
+      if (!(n.vel > 0 && n.vel <= 1) || !(n.len > 0) || n.at < 0 || n.at >= t.bars * 16) o.push(`${name(t)} нота ${JSON.stringify(n)}`);
+      if (n.inst === 'drum') continue;
+      const s = t.sections.find(s => n.at >= s.bar * 16 && n.at < (s.bar + s.bars) * 16),
+        q = (n.at - s.bar * 16) >> 3,
+        now = s.chords[q],
+        next = s.chords[q + 1] ?? t.sections[t.sections.indexOf(s) + 1]?.chords[0] ?? now;
+      for (const k of [n.key, ...(n.under ?? [])]) if (!now.scale.includes(mod(k)) && !next.scale.includes(mod(k))) o.push(`${name(t)} ${n.inst} ${k} на ${n.at} ${now.name}`);
+      if (n.inst === 'bass' && (n.key < 27 || n.key > 52)) o.push(`${name(t)} бас ${n.key}`);
     }
   bad(o, 'вне лада');
-  assert.ok(pass / bass < 0.08, `проходящих ${pass} из ${bass}`);
-  console.log(`  проходящих полутонов в басу ${((pass / bass) * 100).toFixed(1)} %`);
 });
-const leadOf = (t, s) => t.notes.filter(n => n.track === 'lead' && n.at >= s.bar * 16 && n.at < (s.bar + s.bars) * 16).map(n => [n.at - s.bar * 16, n.key - s.lift]);
-test('припев возвращается узнаваемо', () => {
+test('низко и редко: мелодия не выше A5, в среднем не выше D5, молчит половину песни', () => {
   const o = [];
   let sum = 0,
-    q = 0;
+    all = 0,
+    top = 0;
   for (const t of S) {
-    const cs = t.sections.filter(s => s.id === 'chorus').map(s => ({ s, l: leadOf(t, s) }));
-    const long = cs.at(-1);
-    for (const c of cs.slice(0, -1)) {
-      // восьмитактный припев — это вторая половина шестнадцатитактного
-      const off = (long.s.bars - c.s.bars) * 16,
-        set = new Set(long.l.map(([a, k]) => `${a - off}:${k}`)),
-        same = c.l.filter(([a, k]) => set.has(`${a}:${k}`)).length / c.l.length;
-      sum += same;
-      q++;
-      if (same < 0.9) o.push(`${name(t)} ${same.toFixed(2)}`);
+    const mel = t.notes.filter(n => n.track === 'lead'),
+      busy = new Uint8Array(t.bars * 16);
+    let s = 0;
+    for (const n of mel) {
+      s += n.key;
+      top = Math.max(top, n.key);
+      busy.fill(1, n.at, n.at + n.len);
+    }
+    sum += s;
+    all += mel.length;
+    const quiet = 1 - busy.reduce((a, b) => a + b, 0) / busy.length,
+      others = Math.max(...t.notes.filter(n => n.inst !== 'drum').map(n => n.key));
+    if (Math.max(...mel.map(n => n.key)) > 81 || s / mel.length > 74) o.push(`${name(t)} высоко`);
+    if (others > 81) o.push(`${name(t)} высокая нота ${others}`);
+    if (quiet < 0.4 || quiet > 0.85) o.push(`${name(t)} молчит ${quiet.toFixed(2)}`);
+  }
+  bad(o, 'мелодия');
+  console.log(`  самая высокая нота мелодии ${top}, средняя ${(sum / all).toFixed(1)} (A5 = 81, D5 = 74)`);
+});
+test('развитие: пустое начало, полный последний припев, пустой конец', () => {
+  const o = [];
+  for (const t of S) {
+    const layers = (a, b) => new Set(t.notes.filter(n => n.at >= a * 16 && n.at < b * 16).map(n => (n.inst === 'drum' ? 'd' + n.key : n.inst))).size,
+      c = t.sections.filter(s => s.id === 'chorus').at(-1),
+      z = t.sections.at(-1),
+      [first, full, last] = [layers(0, 4), layers(c.bar, c.bar + c.bars), layers(z.bar + z.bars - 3, z.bar + z.bars)];
+    if (first > 3 || full < 8 || last > 3) o.push(`${name(t)} ${first} → ${full} → ${last}`);
+    for (const k of ['arp', 'pad', 'bass']) {
+      const v = t.moves[k].map(x => x[1]);
+      if (Math.max(...v) - v[0] < 0.4) o.push(`${name(t)} фильтр ${k} стоит`);
     }
   }
-  bad(o, 'припевы разошлись');
-  console.log(`  сходство припевов ${(sum / q).toFixed(3)}`);
+  bad(o, 'развитие');
 });
-test('соседние песни различаются, мелодии не повторяются', () => {
+test('припев возвращается узнаваемо', () => {
+  const o = [];
+  for (const t of S) {
+    const cs = t.sections
+      .filter(s => s.id === 'chorus')
+      .map(s => t.notes.filter(n => n.inst === t.plan.lead && n.at >= s.bar * 16 && n.at < (s.bar + 8) * 16).map(n => `${n.at - s.bar * 16}:${n.key}`));
+    if (cs.some(c => c.join() !== cs[0].join()) || cs[0].length < 4) o.push(name(t));
+  }
+  bad(o, 'припевы');
+});
+test('соседние песни различаются, мелодии не повторяются, чужие ходы не взяты', () => {
   const o = [],
     seen = new Map();
   S.forEach((t, i) => {
@@ -96,90 +120,61 @@ test('соседние песни различаются, мелодии не п
     if (p) {
       if (p.key === t.key) o.push(`${i} тональность`);
       if (Math.abs(p.bpm - t.bpm) < 4) o.push(`${i} темп ${p.bpm} ${t.bpm}`);
-      if (p.plan.groove.id === t.plan.groove.id) o.push(`${i} рисунок`);
-      if (p.plan.lead === t.plan.lead) o.push(`${i} голос мелодии`);
+      for (const k of ['bass', 'arp', 'groove']) if (p.plan[k].id === t.plan[k].id) o.push(`${i} ${k} ${t.plan[k].id}`);
+      if (p.plan.verse === t.plan.verse || p.plan.chorus === t.plan.chorus) o.push(`${i} аккорды`);
       if (p.title === t.title) o.push(`${i} название`);
     }
-    const sig = t.scores.chorus.notes.map(n => `${n.at}:${n.key - t.key}`).join();
+    const sig = t.scores.sing.notes.map(n => `${n.at}:${n.key - t.key}`).join() + t.plan.chorus;
     if (seen.has(sig)) o.push(`${i} мелодия как у ${seen.get(sig)}`);
     seen.set(sig, i);
+    // корни подряд, по кругу
+    for (const line of [t.plan.verse, t.plan.chorus]) {
+      const r = [line].flatMap(l => l.split(' ').filter(w => w !== '.').map(w => mod(m.chord(w, t.key).root - t.key))).filter((x, j, a) => x !== a[j - 1]),
+        round = [...r, ...r].join(' ');
+      for (const x of m.TAKEN) if (` ${round} `.includes(` ${x} `)) o.push(`${i} ход ${x} в «${line}»`);
+    }
   });
   bad(o, 'соседи');
 });
-test('бас с бочкой, тишина мелодии, нет пустых тактов', () => {
-  const o = [];
-  for (const t of S) {
-    const at = i => t.notes.filter(n => n.inst === i || (i === 'kick' && n.key === 36)),
-      bass = new Set(at('bass').map(n => n.at)),
-      kick = at('kick').filter(n => bass.size && n.at >= Math.min(...bass)),
-      hit = kick.filter(n => bass.has(n.at)).length / kick.length;
-    if (hit < 0.78) o.push(`${name(t)} бас и бочка ${hit.toFixed(2)} ${t.plan.groove.id}`);
-    const bars = new Uint8Array(t.bars),
-      lead = new Uint8Array(t.bars);
-    for (const n of t.notes) {
-      if (n.track === 'drums') continue;
-      for (let b = Math.floor(n.at / 16); b <= Math.floor((n.at + n.len - 0.1) / 16) && b < t.bars; b++) {
-        bars[b] = 1;
-        if (n.track === 'lead') lead[b] = 1;
-      }
-    }
-    if (bars.some(x => !x)) o.push(`${name(t)} пустой такт ${bars.indexOf(0)}`);
-    const rest = lead.reduce((s, x) => s + (x ? 0 : 1), 0) / t.bars;
-    if (rest < 0.12 || rest > 0.5) o.push(`${name(t)} мелодия молчит ${rest.toFixed(2)}`);
-  }
-  bad(o, 'аранжировка');
+test('другие кассеты: дождь медленнее и почти без ударных, поздняя плотнее', () => {
+  const beats = tape => {
+    const a = album(m, 60, 3, tape);
+    for (const t of a) assert.ok(t.sec > 190 && t.sec < 310 && t.bpm >= m.TEMPO[tape][0] && t.bpm <= m.TEMPO[tape][1], `${tape} ${t.sec} ${t.bpm}`);
+    return a.reduce((s, t) => s + t.notes.filter(n => n.inst === 'drum').length / t.sec, 0) / a.length;
+  };
+  const [rain, evening, late] = ['rain', 'evening', 'late'].map(beats);
+  console.log(`  ударов в секунду: дождь ${rain.toFixed(2)}, вечер ${evening.toFixed(2)}, поздняя ${late.toFixed(2)}`);
+  assert.ok(rain < evening * 0.4 && late > evening * 1.3);
 });
-test('мелодии проходят правила', () => {
-  const o = [],
-    q = [];
-  for (const t of S)
-    for (const k of ['verse', 'chorus', 'chorus2']) {
-      const j = t.scores[k];
-      q.push(j.score);
-      if (j.by.clash > 0.5 || !j.by.end || j.score < 11) o.push(`${name(t)} ${k} ${j.score.toFixed(1)}`);
-    }
-  q.sort((a, b) => a - b);
-  console.log(`  счёт фраз: худшая ${q[0].toFixed(1)}, средняя ${q[q.length >> 1].toFixed(1)}`);
-  assert.ok(o.length < N * 0.02, `слабых фраз ${o.length}: ${o.slice(0, 5)}`);
+test('записанных инструментов нет', () => {
+  const dir = path.join(ROOT, 'src/music'),
+    code = readdirSync(dir).map(f => readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  assert.ok(!existsSync(path.join(ROOT, 'assets/audio/notes')));
+  assert.ok(!/\.mp3|decodeAudioData|fetch\(/.test(code), 'музыка читает файлы');
 });
-test('звук: нет тишины, перегрузки, щелчков; громкость ровная', () => {
-  const bank = loadBank(m);
-  for (const i of [0, 7, 19]) {
-    const t = S[i],
-      t1 = performance.now(),
-      raw = perform(m, bank, t),
-      cost = (performance.now() - t1) / 1000 / t.sec,
-      d = mono(raw),
-      sr = m.RATE;
-    const tape = through(m, raw, true),
-      L = loud(mono(tape), true);
-    console.log(`  ${name(t)}: ${L.toFixed(1)} дБ, пик ${peakOf(tape).toFixed(2)}, голосов ${raw.voices}, расчёт ${(cost * 100).toFixed(1)} % ядра`);
-    assert.ok(Math.abs(L + 20) < 1.3, `громкость ${L}`);
-    assert.ok(peakOf(raw) <= 0.715 && peakOf(tape) <= 0.72, `пик ${peakOf(raw)} ${peakOf(tape)}`);
-    assert.ok(cost < 0.12, `расчёт ${cost}`);
-    const w = sr / 2,
-      end = (t.fade ? t.fade[0] : t.sec - 5) * sr;
-    for (let s = 0; s + w < end; s += w) {
-      let e = 0;
-      for (let k = 0; k < w; k++) e += d[s + k] ** 2;
-      assert.ok(10 * Math.log10(e / w) > -48, `${name(t)} тишина на ${(s / sr).toFixed(1)} с`);
-    }
-    assert.ok(Math.abs(raw.L[0]) < 0.02 && Math.abs(raw.L.at(-1)) < 0.001, 'края песни');
-    // щелчок — всплеск выше 6 кГц там, где нет барабанов: проверяем тянущиеся голоса по отдельности
-    for (const only of ['bass', 'pad', 'lead', 'keys']) {
-      const x = perform(m, bank, t, { only, sec: 90 }).L;
-      let p = 0,
-        jump = 0;
-      for (let k = 1; k < x.length; k++) ((p = Math.max(p, Math.abs(x[k]))), (jump = Math.max(jump, Math.abs(x[k] - x[k - 1]))));
-      assert.ok(jump < p * 0.75 + 0.02, `${name(t)} ${only}: скачок ${jump.toFixed(3)} при пике ${p.toFixed(3)}`);
-      assert.ok(!x.some(Number.isNaN));
-    }
+test('звук: спектр, движение, громкость, щелчки, доли', async () => {
+  for (const x of await sounds) {
+    const n = `${x.tape} «${x.title}»`;
+    console.log(`  ${n}: ${x.loud.toFixed(1)} дБ, пик ${x.peak.toFixed(2)}, центр ${x.centre | 0} Гц, ниже 200 Гц ${(x.low * 100) | 0} %, выше 4 кГц ${(x.high * 100).toFixed(2)} %, рост ${x.grow.toFixed(1)} дБ, фильтры ×${x.open.bass.toFixed(1)} ×${x.open.pad.toFixed(1)}, бочка ${x.kick.toFixed(1)} мс, расчёт ${(x.cost * 100).toFixed(1)} % ядра`);
+    assert.ok(!x.bad, `${n}: не число`);
+    assert.ok(Math.abs(x.loud + 20) < 1.5, `${n}: громкость ${x.loud}`);
+    assert.ok(x.peak <= 0.72, `${n}: пик ${x.peak}`);
+    assert.ok(x.centre < (OLD * 2) / 3, `${n}: центр ${x.centre}, а прежний ${OLD}`);
+    assert.ok(x.low > 0.5 && x.low < 0.88 && x.high < 0.01, `${n}: низ ${x.low}, верх ${x.high}`);
+    assert.ok(x.hush > (x.tape === 'rain' ? -60 : -48), `${n}: тишина посреди песни ${x.hush}`);
+    assert.ok(x.edge[0] < 0.02 && x.edge[1] < 0.001, `${n}: края`);
+    assert.ok(x.grow > 2.5 && x.fall > 2.5, `${n}: рост ${x.grow}, спад ${x.fall}`);
+    assert.ok(x.open.bass > 1.15 && x.open.pad > 1.15 && x.open.all > 1.5, `${n}: фильтры стоят ${JSON.stringify(x.open)}`);
+    for (const [k, v] of Object.entries(x.jump)) assert.ok(v < 0.5, `${n}: щелчок у ${k} ${v}`);
+    assert.ok(Math.abs(x.kick) < 10 && (x.kickMax ?? 0) < 10, `${n}: бочка мимо доли на ${x.kick}, до ${x.kickMax} мс`);
+    assert.ok(x.twin.snare < 0.995 && x.twin.bass < 0.9999, `${n}: удары одинаковы ${JSON.stringify(x.twin)}`);
+    // шесть процессов разом мешают друг другу; строгий предел 5 % меряет qa/music-cost.mjs
+    assert.ok(x.cost < 0.15, `${n}: расчёт ${x.cost}`);
   }
 });
-test('магнитола: куски любой длины дают один и тот же звук, песни идут подряд', () => {
-  const bank = m.synthBank(),
-    play = sizes => {
-      const k = new m.Deck(bank, 48000, 5, 'evening'),
+test('магнитола: куски любой длины дают один и тот же звук', () => {
+  const play = sizes => {
+      const k = new m.Deck(48000, 5, 'evening'),
         n = 48000 * 6,
         L = new Float32Array(n),
         starts = [];

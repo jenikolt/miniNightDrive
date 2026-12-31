@@ -1,4 +1,4 @@
-// Ноты песни картинкой: node qa/music-roll.mjs --song=1..3 [--seed=1] [--bars=0-60]  → qa/shots/music-roll-*.png
+// Ноты песни картинкой: node qa/music-roll.mjs --song=1..3 [--seed=1] [--tape=rain] [--bars=0-60]  → qa/shots/music-roll-*.png
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -6,7 +6,7 @@ import { album, core, ROOT } from '../tools/music/core.mjs';
 const arg = (k, d) => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=')[1] ?? d,
   [a, b = a] = arg('song', '1').split('..').map(Number),
   m = await core(),
-  songs = album(m, b, +arg('seed', 1)),
+  songs = album(m, b, +arg('seed', 1), arg('tape', 'evening')),
   [b0, b1] = arg('bars', '0-200').split('-').map(Number);
 mkdirSync(path.join(ROOT, 'qa/shots'), { recursive: true });
 const COL = { lead: '#ff4d8d', bell: '#ffb020', keys: '#5aa0ff', pad: '#35506e', guitar: '#4dc48a', bass: '#c78bff', drums: '#888' },
@@ -43,12 +43,12 @@ for (let i = a; i <= b; i++) {
         if (n.track !== track || n.at < s0 || n.at >= s0 + per * 16 || n.at >= to * 16 || n.at < from * 16) continue;
         const x = (n.at - s0) * X;
         if (track === 'drums') {
-          const row = { 36: 0, 38: 1, 37: 1, 39: 1.3 }[n.key] ?? (n.key === 42 || n.key === 46 ? 2 : 3);
+          const row = { 36: 0, 38: 1, 39: 1.3 }[n.key] ?? (n.key === 42 || n.key === 46 ? 2 : 3);
           s += `<rect x="${x}" y="${y0 + rowH - 88 + row * 7}" width="3.5" height="5" fill="${['#f66', '#fd6', '#789', '#5b8'][row | 0]}" opacity="${0.35 + n.vel * 0.65}"/>`;
-        } else if (n.inst !== 'scratch' && n.inst !== 'ghost') s += `<rect x="${x}" y="${y(n.key)}" width="${Math.max(3, n.len * X - 1)}" height="${H + (track === 'lead' ? 1 : 0)}" fill="${n.pass ? '#fff' : COL[track]}" opacity="${track === 'pad' ? 0.6 : 0.4 + n.vel * 0.6}"/>`;
+        } else s += `<rect x="${x}" y="${y(n.key)}" width="${Math.max(3, n.len * X - 1)}" height="${H + (track === 'lead' ? 1 : 0)}" fill="${n.inst === 'voice' ? '#ff9d4d' : COL[track]}" opacity="${track === 'pad' ? 0.6 : 0.4 + n.vel * 0.6}"/>`;
       }
   }
   const f = path.join(ROOT, `qa/shots/music-roll-${String(i).padStart(2, '0')}.png`);
   await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${per * 16 * X}" height="${rows * rowH}" font-family="Arial"><rect width="100%" height="100%" fill="#10141b"/>${s}</svg>`)).png().toFile(f);
-  console.log(f, t.title, NAMES[t.key], t.plan.mode, t.bpm, t.plan.groove.id, 'lead', t.plan.lead);
+  console.log(f, t.title, NAMES[t.key], t.bpm, t.plan.groove.id, 'lead', t.plan.lead);
 }

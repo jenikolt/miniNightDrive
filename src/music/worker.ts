@@ -1,11 +1,8 @@
-// Поток музыки: принимает записанные ноты, сочиняет и отдаёт стереокуски по запросу.
-import { synthBank, unpack, type Bank } from './bank';
+// Поток музыки: сочиняет и отдаёт стереокуски по запросу.
 import type { Tune } from './compose';
 import { Deck } from './deck';
-import type { SetName } from './notes';
 import type { SectionId, TapeId } from './schema';
 export type ToWorker =
-  | { k: 'notes'; name: SetName; rate: number; pcm: Float32Array }
   | { k: 'go'; run: number; tape: TapeId; seed: number; rate: number }
   | { k: 'next'; run: number }
   | { k: 'need'; run: number; frames: number };
@@ -28,18 +25,15 @@ export interface FromWorker {
   ms: number;
 }
 const self_ = globalThis as unknown as { onmessage: ((e: MessageEvent<ToWorker>) => void) | null; postMessage(m: FromWorker, t: Transferable[]): void };
-let bank: Bank | null = null,
-  deck: Deck | null = null,
+let deck: Deck | null = null,
   run = 0,
   shift = 0,
   sent = 0;
 const markOf = (t: Tune, at: number): Mark => ({ at: Math.round(at) - shift, title: t.title, tape: t.tape, bpm: t.bpm, sec: t.sec, parts: t.sections.map(s => [s.bar, s.id]) });
 self_.onmessage = e => {
   const m = e.data;
-  bank ??= synthBank();
-  if (m.k === 'notes') bank[m.name] = unpack(m.name, m.pcm, m.rate);
-  else if (m.k === 'go') {
-    deck = new Deck(bank, m.rate, m.seed, m.tape);
+  if (m.k === 'go') {
+    deck = new Deck(m.rate, m.seed, m.tape);
     run = m.run;
     sent = shift = 0;
   } else if (m.k === 'next') {

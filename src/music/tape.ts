@@ -1,7 +1,7 @@
 // Выход: кассета в машинных колонках (или чистый звук) и перевод на частоту устройства.
-import { RATE } from './bank';
 import { Biquad } from './dsp';
 import { rng } from './rand';
+import { RATE } from './rate';
 /** Сила каждого признака плёнки. Крутить здесь. */
 export const TAPE = {
   /** Плавание высоты: доля и частота, Гц. Медленное, среднее, дрожь. */
@@ -13,9 +13,9 @@ export const TAPE = {
   /** Перегрузка плёнки: больше — гуще. */
   drive: 1.35,
   /** Шипение, среднеквадратичная доля полной шкалы. */
-  hiss: 0.0013,
+  hiss: 0.0009,
   /** Верх, Гц. */
-  top: 8800,
+  top: 7200,
   /** Ширина стерео. */
   width: 0.82,
   /** Отзвук салона: только в файлах, в игре его делает src/audio. */
@@ -64,11 +64,11 @@ export class Output {
   ) {
     this.f = tape
       ? [
-          new Biquad(RATE, 'hp', 58),
-          new Biquad(RATE, 'low', 105, 0.8, 2),
+          new Biquad(RATE, 'hp', 40),
+          new Biquad(RATE, 'low', 105, 0.8, 0.8),
           new Biquad(RATE, 'bell', 340, 0.8, -1.5),
           new Biquad(RATE, 'bell', 2300, 0.7, 1),
-          new Biquad(RATE, 'high', 6500, 0.7, -3),
+          new Biquad(RATE, 'high', 6000, 0.7, -2.5),
           new Biquad(RATE, 'lp', TAPE.top, 0.62),
         ]
       : [];

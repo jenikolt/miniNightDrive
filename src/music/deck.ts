@@ -1,8 +1,8 @@
 // Магнитола: песни одна за другой, между ними пауза с шипением. Один и тот же код в потоке браузера и в node.
 import type { TapeId } from './schema';
-import { RATE, type Bank } from './bank';
 import { compose, remember, type Past, type Tune } from './compose';
-import { BLOCK, Mixer } from './render';
+import { BLOCK, RATE } from './rate';
+import { Mixer } from './render';
 import { songSeed } from './seed';
 import { LAG, Output } from './tape';
 import { LOOK } from './dsp';
@@ -21,7 +21,6 @@ export class Deck {
   private next: Tune | null = null;
   private cut = false;
   constructor(
-    private bank: Bank,
     private rate: number,
     private seed: number,
     private tape: TapeId,
@@ -58,7 +57,7 @@ export class Deck {
       if (!this.mix && this.gap <= 0) {
         const t = this.prepare();
         this.next = null;
-        this.mix = new Mixer(t, this.bank);
+        this.mix = new Mixer(t);
         started(t, (this.fed / RATE + LAG + LOOK) * this.rate);
       }
       if (this.mix && !this.mix.block(this.l, this.r)) {

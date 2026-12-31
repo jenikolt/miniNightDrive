@@ -1,265 +1,352 @@
-// Сочинитель: план → гармония → мелодии → аранжировка. Чистый код: одно зерно и одни соседи — одна песня.
-import type { Song, TapeId } from './schema';
-import { Band, type Inst, type Mix, type Play } from './arrange';
-import { CELL, phrase, reend, refit, type At, type Mel, type Phrase } from './melody';
+// Сочинитель: план → аккорды → мелодии → кто где играет. Чистый код: одно зерно и одни соседи — одна песня.
+import type { Note, Song, TapeId } from './schema';
+import { phrase, type Mel } from './melody';
+import { bars as barsIn } from './patterns';
 import { barsOf, pastOf, plan, title, type Past, type Plan } from './plan';
 import { chance, pick, rng, type Rnd } from './rand';
-import { chord, mod, pcs, snap, step, type Chord, type Part } from './theory';
-import { FINAL, harmony, INTO, turn, VAMP, type Harmony, type Turn } from './turns';
+import { chord, mod, pcs, snap, stack, step, voice, type Chord, type Part } from './theory';
 export type { Past } from './plan';
+/** Инструмент: бас, подклад, струнные, арпеджио, голос робота, соло, ударные. */
+export type Inst = 'bass' | 'pad' | 'str' | 'arp' | 'voice' | 'lead' | 'drum';
+export interface Play extends Note {
+  inst: Inst;
+  /** Въехать с прежней высоты. */
+  slide?: boolean;
+  /** Голос: ноты под мелодией. */
+  under?: number[];
+}
+/** Номера ударных. */
+export const DR = { kick: 36, snare: 38, clap: 39, hat: 42, open: 46, crash: 49, low: 45, mid: 47, high: 50, rise: 90 } as const;
+/** Точки медленных движений: [такт, раскрытие 0..1]. lid — глухая крышка над всей смесью, 1 — снята. */
+export type Moves = Record<'arp' | 'pad' | 'bass' | 'lid', [number, number][]>;
 export interface Tune extends Song {
   sections: Part[];
   notes: Play[];
   plan: Plan;
-  harmony: Harmony;
-  /** Для отбора и настройки правил: счёт каждой фразы. */
-  scores: Record<string, Phrase>;
+  moves: Moves;
+  /** Фразы: счёт отбора. */
+  scores: Record<'say' | 'sing' | 'solo', { notes: Mel[]; score: number }>;
   /** Уход громкости в конце, секунды песни. */
   fade: [number, number] | null;
 }
-const STABS = ['..............c...........c..C---', '......c...c...........c.........', 'c..c................c..c..c.....', '..........c..c............C-----', '........c.c...........c...c.....'];
-const at =
-  (part: Pick<Part, 'chords'>, shift = 0): At =>
-  s =>
-    part.chords[Math.max(0, Math.min(part.chords.length - 1, ((s + shift) / 8) | 0))];
-/** Фраза стоит на месте, а аккорды под ней подменить нечем: собрать «временную» часть из оборотов. */
-const over = (ts: Turn[], key: number): Pick<Part, 'chords'> => ({ chords: ts.flatMap(t => t.at.map(x => chord(x, key))) });
-const moved = (ns: readonly Mel[], by: number, lift = 0): Mel[] => ns.map(n => ({ at: n.at + by, len: n.len, key: n.key + lift }));
-/** Маленькие ответы в паузах мелодии: три-четыре звука аккорда. where — какие паузы брать, решено на всю песню. */
-function answers(r: Rnd, ns: Mel[], c: At, end: number, where: boolean[]): Mel[] {
-  const out: Mel[] = [],
-    all = [...ns, { at: end, len: 0, key: 0 }];
-  let q = 0;
-  for (let i = 0; i < ns.length; i++) {
-    const a = ns[i].at + Math.min(ns[i].len, 6),
-      gap = all[i + 1].at - a;
-    if (gap < 8 || !where[q++ % where.length]) continue;
-    const s0 = a + (a % 2) + 2,
-      n = Math.min(4, ((all[i + 1].at - s0 - 1) / 2) | 0),
-      dir = r() < 0.6 ? 1 : -1;
-    if (n < 2) continue;
-    let k = snap(pcs(c(s0)), dir > 0 ? 74 : 84);
-    for (let j = 0; j < n; j++) {
-      const s = s0 + j * 2,
-        set = pcs(c(s));
-      out.push({ at: s, len: j === n - 1 ? 4 : 2, key: k });
-      const s2 = pcs(c(s + 2));
-      let k2 = k + dir * 2;
-      while (!s2.includes(mod(k2)) && Math.abs(k2 - k) < 8) k2 += dir;
-      k = set.length ? Math.max(70, Math.min(90, k2)) : k;
-      if (!s2.includes(mod(k))) k = snap(s2, k);
+const TRACK: Record<Inst, Note['track']> = { bass: 'bass', pad: 'pad', str: 'pad', arp: 'keys', voice: 'lead', lead: 'lead', drum: 'drums' };
+/** Бас живёт от E1 до D#2. */
+const lowOf = (pc: number) => 28 + mod(pc - 4);
+class Score {
+  notes: Play[] = [];
+  private pads: Record<string, number[] | null> = {};
+  constructor(
+    private p: Plan,
+    private r: Rnd,
+  ) {}
+  add(inst: Inst, at: number, len: number, key: number, vel: number, o: Partial<Play> = {}) {
+    this.notes.push({ track: TRACK[inst], inst, at, len, key, vel: Math.max(0.05, Math.min(1, vel)), late: (this.r() - 0.5) * 0.004, ...o });
+  }
+  private at = (s: Part, q: number): Chord => s.chords[Math.max(0, Math.min(s.chords.length - 1, (q / 8) | 0))];
+  /** Рисунок баса с такта a по b части s. next — аккорд после части. */
+  bass(s: Part, next: Chord, line: string, vel: number, a = 0, b = s.bars) {
+    const { r } = this,
+      o = s.bar * 16;
+    let open: Play | null = null;
+    for (let q = a * 16; q < b * 16; q++) {
+      const ch = line[(q - a * 16) % 32],
+        c = this.at(s, q),
+        low = lowOf(c.low);
+      if (ch === '-') {
+        // под долгой нотой сменился аккорд: бас переползает
+        if (open && q % 8 === 0 && low !== mod(open.key - 28) + 28) {
+          const n: Play = Object.assign({}, open as Play, { at: o + q, len: 1, key: low, slide: true });
+          this.notes.push((open = n));
+        } else if (open) open.len++;
+        continue;
+      }
+      open = null;
+      if (ch === '.') continue;
+      const held = line[(q - a * 16 + 1) % 32] === '-',
+        thin = line[(q - a * 16 + 1) % 32] !== '.',
+        after = q + 2 < s.bars * 16 ? this.at(s, q + 2) : next;
+      let key = ch === 'o' ? low + 12 : low,
+        slide = false;
+      // последняя восьмая перед сменой иногда подводит к новой ноте по ладу
+      if (!held && q % 16 === 14 && after.low !== c.low && chance(r, 0.45)) {
+        const to = lowOf(after.low);
+        key = step(c, to, to > low ? -1 : 1);
+        slide = true;
+      }
+      const v = vel * (ch === 'R' ? 1 : 0.84 - (q % 4 === 2 ? 0.06 : 0)) + (r() - 0.5) * 0.07;
+      this.add('bass', o + q, held ? 1 : thin ? 0.85 : 1.35 + r() * 0.35, key, v, { slide });
+      if (held) open = this.notes[this.notes.length - 1];
     }
   }
-  return out;
-}
-/** Последний припев поётся чуть свободнее: одна-две долгие ноты получают хвостик через соседнюю ступень. */
-function adorn(r: Rnd, ns: Mel[], c: At): Mel[] {
-  let left = 2;
-  return ns.flatMap(n => {
-    if (n.len < 8 || !left || !chance(r, 0.5)) return [n];
-    left--;
-    const s = n.at + n.len - 4,
-      up = step(c(s), n.key, 1);
-    return [
-      { ...n, len: n.len - 4 },
-      { at: s, len: 2, key: up },
-      { at: s + 2, len: 2, key: snap(c(s + 2).scale, n.key) },
-    ];
-  });
+  arp(s: Part, vel: number, a = 0, b = s.bars) {
+    const { r } = this,
+      { steps, every } = this.p.arp;
+    for (let q = a * 16; q < b * 16; q += every) {
+      const n = (q % 32) / every,
+        i = steps[n % steps.length];
+      if (i < 0 || chance(r, 0.03)) continue;
+      const c = this.at(s, q),
+        key = stack(c, this.p.arpLow, 5)[i];
+      this.add('arp', s.bar * 16 + q, every * 0.92, key, vel * (q % 16 === 0 ? 1 : q % 4 === 0 ? 0.86 : 0.7) + (r() - 0.5) * 0.12);
+    }
+  }
+  /** Подклад: каждый аккорд — одна долгая нота на голос, но не дольше четырёх тактов: фильтр вздыхает заново. */
+  pad(s: Part, vel: number, a = 0, b = s.bars, inst: 'pad' | 'str' = 'pad') {
+    for (let q = a * 16; q < b * 16; ) {
+      const c = this.at(s, q);
+      let e = q + 8;
+      while (e < b * 16 && e - q < 64 && this.at(s, e).name === c.name) e += 8;
+      const set = pcs(c),
+        str = inst === 'str',
+        v = (this.pads[inst] = voice(str ? set.slice(-3) : set, this.pads[inst] ?? null, str ? 58 : 50, str ? 75 : 69));
+      v.forEach((k, i) => this.add(inst, s.bar * 16 + q, e - q, k, vel - i * 0.03, { late: i * 0.012 + this.r() * 0.02 }));
+      if (!str) this.add('pad', s.bar * 16 + q, e - q, lowOf(c.low) + 12, vel * 0.8);
+      q = e;
+    }
+  }
+  sing(s: Part, ns: readonly Mel[], inst: 'voice' | 'lead', vel: number, from = 0, up = 0) {
+    for (const n of ns) {
+      const q = from * 16 + n.at,
+        c = this.at(s, q),
+        key = n.key + up,
+        below = stack(c, key - 9, 2).filter(k => k < key - 2);
+      this.add(inst, s.bar * 16 + q, n.len, key, vel + (this.r() - 0.5) * 0.08, {
+        late: 0.006 + this.r() * 0.01,
+        slide: n.at > 0,
+        under: inst === 'voice' ? [key - 12, ...(this.p.sound.voice.chord && below.length ? [below[0]] : [])] : undefined,
+      });
+    }
+  }
+  /** kit: 0 — рисунок куплета, 1 — припева. */
+  drums(s: Part, kit: 0 | 1, o: { a?: number; b?: number; snare?: boolean; hat?: number; crash?: boolean; vel?: number } = {}) {
+    const { a = 0, b = s.bars, snare = true, hat = 0, crash = false, vel = 1 } = o,
+      { r, p } = this,
+      g = p.groove,
+      base = s.bar * 16,
+      d = p.drums * vel;
+    for (let q = a * 16; q < b * 16; q++) {
+      const i = q % 32,
+        k = g.kick[kit][i],
+        h = g.hat[i];
+      if (k !== '.') this.add('drum', base + q, 1, DR.kick, d * (k === 'K' ? 0.96 : 0.7) + (r() - 0.5) * 0.05, { late: r() * 0.002 });
+      if (snare && g.snare[kit][i] === 'S') {
+        const v = d * 0.94 + (r() - 0.5) * 0.07;
+        // малый чуть лежит за долей: тяжелее
+        this.add('drum', base + q, 1, DR.snare, v, { late: 0.004 + r() * 0.004 });
+        if (kit && p.sound.drum.clap) this.add('drum', base + q, 1, DR.clap, v * 0.7, { late: 0.006 + r() * 0.006 });
+      }
+      if (hat && h === 'h') this.add('drum', base + q, 1, DR.hat, d * hat * (q % 4 === 2 ? 1 : 0.7) + (r() - 0.5) * 0.1, { late: (r() - 0.5) * 0.006 });
+    }
+    if (crash) this.add('drum', base + a * 16, 8, DR.crash, 0.62 * d);
+  }
+  /** Конец части: иногда томы, иногда провал, чаще ничего. */
+  turn(s: Part) {
+    const { r, p } = this,
+      e = (s.bar + s.bars) * 16,
+      x = r();
+    if (x < 0.3) {
+      const w = pick(r, ['....h.hhm.m.l.l.', '........h.h.m.l.', '..........h.m.ll', '........m...l...']);
+      for (let i = 0; i < 16; i++) {
+        const k = { h: DR.high, m: DR.mid, l: DR.low }[w[i]];
+        if (k) this.add('drum', e - 16 + i, 1, k, p.drums * (0.6 + i * 0.02) + (r() - 0.5) * 0.06, { late: r() * 0.006 });
+      }
+    } else if (x < 0.6) this.drop(e - 8, e);
+  }
+  /** Вынуть бочку, малый и бас: полтакта воздуха. */
+  drop(a: number, b: number) {
+    this.notes = this.notes.filter(n => !(n.at >= a && n.at < b && (n.inst === 'bass' || (n.inst === 'drum' && n.key !== DR.crash && n.key !== DR.rise))));
+    for (const n of this.notes) if (n.inst === 'bass' && n.at < a && n.at + n.len > a) n.len = a - n.at;
+  }
 }
 export function compose(seed: number, tape: TapeId = 'evening', past: readonly Past[] = []): Tune {
   const r = rng(seed),
     p = plan(r, tape, past),
-    h = harmony(r, p.mode),
     { key } = p,
-    // куда приходят фразы: тоника или параллельный минор
-    home = (p.mode === 'major' ? [0, 4, 7] : [9, 0, 4]).map(x => mod(x + key)),
-    call = (c: Chord) => pcs(c, c.tones.filter(t => t !== 0 && t !== 10)),
-    lastOf = (x: Pick<Part, 'chords'>) => x.chords[x.chords.length - 1];
-  // мелодии сочиняются один раз, части песни их только возвращают
-  const oV = over(h.verse, key),
-    oP = over([h.pre, h.pre], key),
-    oC = over([h.chorus[0], h.chorus[1]], key),
-    oH = over([h.chorus[2], h.chorus[3]], key),
-    oS = over(h.solo, key),
-    preBars = p.form.find(f => f[0] === 'pre')?.[1] ?? 4,
-    verse = phrase(r, 'verse', 4, at(oV), call(lastOf(oV))),
-    verse2 = reend(r, 'verse', verse, at(oV), call(lastOf(oV))),
-    pre = phrase(r, 'pre', preBars / 2, at(oP), call(lastOf(oP))),
-    chorus = phrase(r, 'chorus', 4, at(oC), call(lastOf(oC))),
-    chorus2 = reend(r, 'chorus', chorus, at(oH), home),
-    soloA = phrase(r, 'solo', 4, at(oS), call(lastOf(oS))),
-    soloB = phrase(r, 'solo', 4, at(oS), home),
-    riff = phrase(r, 'riff', 2, at(oC), call(oC.chords[7])),
-    stab = pick(r, STABS),
-    whereV = [chance(r, 0.7), chance(r, 0.5), chance(r, 0.6)],
-    whereC = [chance(r, 0.35), true, chance(r, 0.3)],
     name = title(r, past),
-    sections: Part[] = [],
-    bars = barsOf(p.form) + (p.end === 'ring' ? 2 : 0),
+    ring = p.end === 'ring',
+    total = barsOf(p.form) + (ring ? 2 : 0),
     seen: Record<string, number> = {},
-    lastChorus = p.form.map(f => f[0]).lastIndexOf('chorus');
+    line = (text: string, n: number): Chord[] => {
+      const b = barsIn(text, p.tint);
+      return Array.from({ length: n * 2 }, (_, i) => chord(b[(i >> 1) % b.length], key));
+    },
+    sections: Part[] = [];
   let bar = 0;
-  p.form.forEach(([id, n], i) => {
-    const lift = i >= lastChorus ? p.lift : 0,
-      occ = (seen[id] = (seen[id] ?? -1) + 1),
-      k = key + lift,
-      grow = (ts: Turn[]) => {
-        const o: Chord[] = [];
-        for (let q = 0; o.length < n * 2; q++) o.push(...ts[q % ts.length].at.map(x => chord(x, k)));
-        return o.slice(0, n * 2);
-      };
-    let ch: Chord[];
-    if (id === 'verse') ch = grow(h.verse);
-    else if (id === 'pre') ch = grow([h.pre]);
-    else if (id === 'chorus') ch = n === 8 ? grow([h.chorus[2], h.chorus[3]]) : grow(h.chorus);
-    else if (id === 'solo') ch = grow(h.solo);
-    else if (id === 'break') {
-      ch = grow([h.chorus[0]]);
-      // последний такт — доминанта поднятой тональности
-      ch.splice(n * 2 - 2, 2, ...INTO.map(x => chord(x, key + p.lift)));
-    } else if (id === 'outro') ch = grow([h.chorus[0], turn(VAMP[p.mode][0])]);
-    else ch = grow([h.chorus[0]]);
-    sections.push({ id, bar, bars: n, lift, chords: ch, turn: occ });
+  for (const [id, n] of p.form) {
+    const src = id === 'chorus' || id === 'solo' || (id === 'break' && n > 4) ? p.chorus : id === 'pre' ? p.pre : p.verse;
+    sections.push({ id, bar, bars: n, lift: 0, chords: line(src, n), turn: (seen[id] = (seen[id] ?? -1) + 1) });
     bar += n;
-  });
-  if (p.end === 'ring') {
-    const last = sections[sections.length - 1],
-      f = chord(FINAL[p.mode], key + last.lift);
-    last.bars += 2;
-    last.chords.push(f, f, f, f);
   }
-  const band = new Band(p, r),
-    sec16 = 15 / p.bpm,
-    riffInst = p.riff as Inst,
-    d = p.drums;
+  const last = sections[sections.length - 1];
+  if (ring) {
+    last.bars += 2;
+    last.chords.push(...line(p.tint.Am ?? 'Am', 2));
+  }
+  const over = (text: string) => {
+      const c = line(text, 8);
+      return (s: number) => c[Math.min(15, (s / 8) | 0)];
+    },
+    say = phrase(r, 'say', over(p.verse)),
+    sing = phrase(r, 'sing', over(p.chorus)),
+    solo = phrase(r, 'solo', over(p.chorus)),
+    reply = answer(sing.notes, over(p.chorus), 128),
+    sc = new Score(p, r),
+    { verse: low, full } = p.bass,
+    calm = tape === 'rain',
+    late = tape === 'late',
+    m: Moves = { arp: [], pad: [], bass: [], lid: [] },
+    top = p.form.map(f => f[0]).lastIndexOf('chorus'),
+    /** Движение: в начале части a, в конце b. */
+    go = (k: keyof Moves, s: Part, a: number, b: number) => void m[k].push([s.bar, a], [s.bar + s.bars - 0.01, b]);
   sections.forEach((s, i) => {
-    const nxt = sections[i + 1],
-      next = nxt?.chords[0] ?? lastOf(s),
-      { id, turn: occ, lift, bars: n } = s,
-      last = i === lastChorus,
-      final = id === 'chorus' && last,
-      fill = (loud = true) => (d < 0.5 ? null : loud ? band.fill() : '....g..s'.replace('g', '.')),
-      mix = (o: Partial<Mix>): Mix => ({ drums: d, hat: 0, bass: 0.8, keys: 0.6, gtr: null, pad: 0, strings: 0, stab: 0, extra: 0, clap: false, ...o }),
-      riffAt = (from: number, to: number, vel: number) => {
-        for (let b = from; b + 4 <= to; b += 4) band.lead(s, refit(moved(riff.notes, 0, lift), b * 16, x => at(s)(x)).map(x => x), riffInst, vel, { track: 'bell' });
-      };
-    if (id === 'intro' && occ === 0) {
-      const half = n / 2,
-        full = n === 4 ? 0 : p.intro === 2 ? 0 : half;
-      band.keys(s, next, 0.56, { low: p.intro === 0 && n > 4 ? true : undefined, to: full || n, still: p.intro === 0 && n > 4 });
-      if (full) band.keys(s, next, 0.6, { from: full });
-      if (p.intro === 1 && n > 4) {
-        band.drums(s, mix({ drums: d }), { crash: false, fill: null, to: full });
-        band.bass(s, next, 0.76, false, 0, full);
-      } else if (n > 4 && p.intro === 0) for (let q = 0; q < full * 16; q += 4) band.add('drum', q, 0.5, 42, q % 8 ? 0.42 : 0.26);
-      band.drums(s, mix({ extra: 0.4 }), { crash: true, fill: fill(), from: full });
-      band.bass(s, next, 0.8, false, full);
-      band.guitar(s, next, 'chank', 0.5, full);
-      band.pad(s, 0.42, full);
-      riffAt(p.intro === 1 && n > 4 ? 4 : 0, n, 0.66);
+    const { id, bars: n, turn } = s,
+      nx = sections[i + 1],
+      next = nx?.chords[0] ?? s.chords[s.chords.length - 1],
+      from = s.bar * 16;
+    if (id === 'intro' && !turn) {
+      const h = n / 2;
+      go('lid', s, p.intro === 'pad' ? 0.05 : 0.45, 1);
+      go('bass', s, 0.1, 0.3);
+      go('arp', s, 0, 0.25);
+      go('pad', s, 0, 0.3);
+      if (p.intro === 'arp') {
+        sc.arp(s, 0.62);
+        sc.pad(s, 0.3, calm ? 0 : h);
+      } else if (p.intro === 'pad') {
+        sc.pad(s, 0.6);
+        sc.arp(s, 0.4, h);
+      } else {
+        sc.bass(s, next, low, 0.66);
+        sc.arp(s, 0.42, h);
+        if (!calm) for (let q = 0; q < n * 16; q += 16) sc.add('drum', from + q, 1, DR.kick, 0.42 * p.drums);
+      }
     } else if (id === 'intro') {
-      band.drums(s, mix({ hat: 1, extra: 0.45 }), { crash: true, fill: fill(), });
-      band.bass(s, next, 0.82, true);
-      band.keys(s, next, 0.55);
-      band.guitar(s, next, 'chank', 0.52);
-      riffAt(0, n, 0.7);
+      go('lid', s, 1, 1);
+      go('bass', s, 0.5, 0.4);
+      go('arp', s, 0.6, 0.35);
+      go('pad', s, 0.3, 0.15);
+      sc.bass(s, next, low, 0.8);
+      sc.arp(s, 0.7);
+      sc.drums(s, 0, { crash: !calm });
+      sc.pad(s, 0.34);
     } else if (id === 'verse') {
-      const full = occ > 0;
-      band.drums(s, mix({ drums: d * 0.92, extra: full ? 0.4 : 0 }), { crash: !full, fill: fill(false) });
-      band.bass(s, next, 0.76, false);
-      band.keys(s, next, 0.52, { most: full ? 6 : 5 });
-      // перебор держится под мелодией: в её регистре он бы её запутал
-      band.guitar(s, next, p.verseGtr, p.verseGtr === 'arp' ? 0.42 : 0.44, full ? 0 : 4, n, 72);
-      // вторые восемь тактов: под мелодию ложится мягкий аккорд
-      if (n > 8) band.pad(s, 0.36, 8);
-      else band.pad(s, 0.36);
-      const ns = n > 8 ? [...verse.notes, ...moved(verse2.notes, 128)] : verse2.notes;
-      band.lead(s, ns, p.lead, 0.68);
-      band.lead(s, answers(r, ns, at(s), n * 16, whereV), riffInst, 0.36, { track: 'bell' });
+      const first = !turn;
+      go('lid', s, 1, 1);
+      go('bass', s, first ? 0.2 : 0.35, first ? 0.45 : 0.5);
+      go('arp', s, first ? 0.15 : 0.35, first ? 0.45 : 0.5);
+      go('pad', s, 0.05, first ? 0.25 : 0.35);
+      sc.bass(s, next, low, 0.8);
+      // первый куплет: сперва бас, через восемь тактов ритм
+      const h = first ? (n > 8 ? 8 : 4) : 0;
+      if (first || p.rest !== 'verse') sc.arp(s, first ? 0.6 : 0.66);
+      sc.drums(s, 0, { a: h, crash: false });
+      if (late) sc.drums(s, 0, { a: h, snare: false, hat: 0.4 });
+      sc.pad(s, first ? 0.26 : 0.36, calm ? 0 : h);
+      if (!first) sc.sing(s, say.notes, 'voice', 0.66);
+      sc.turn(s);
     } else if (id === 'pre') {
-      const stop = chance(r, 0.35);
-      band.drums(s, mix({ hat: 1, extra: 0.4 }), { crash: false, fill: fill(), stop });
-      band.bass(s, next, 0.8, false);
-      band.keys(s, next, 0.56);
-      band.guitar(s, next, 'arp', 0.44);
-      band.pad(s, 0.5);
-      if (n > 4) band.strings(s, 0.4, n - 4);
-      band.lead(s, pre.notes, p.lead, 0.72);
+      go('lid', s, 1, 1);
+      go('bass', s, 0.45, 0.65);
+      go('arp', s, 0.45, 0.75);
+      go('pad', s, 0.2, 0.7);
+      sc.bass(s, next, low, 0.8);
+      sc.arp(s, 0.66);
+      sc.drums(s, 0, {});
+      sc.pad(s, 0.52);
+      if (!calm) sc.add('drum', from + (n - 2) * 16, 32, DR.rise, 0.5);
+      sc.drop(from + n * 16 - (chance(r, 0.5) ? 8 : 4), from + n * 16);
     } else if (id === 'chorus') {
-      const strong = final ? 1.06 : 1,
-        sung = moved(n === 8 ? chorus2.notes : [...chorus.notes, ...moved(chorus2.notes, 128)], 0, lift),
-        ns = final ? adorn(r, sung, at(s)) : sung;
-      band.drums(s, mix({ hat: 1, extra: 0.5, clap: p.groove.clap || final }), { crash: true, fill: fill(nxt?.id !== 'verse') });
-      if (n > 8) band.add('drum', (s.bar + 8) * 16, 4, 49, 0.55 * d);
-      band.bass(s, next, 0.86 * strong, true);
-      band.keys(s, next, 0.6 * strong);
-      band.guitar(s, next, 'chank', 0.6 * strong);
-      band.pad(s, 0.46);
-      band.strings(s, 0.52 * strong, occ === 0 && n > 8 ? 8 : 0);
-      if (p.stab) band.stabs(s, next, p.stab, 0.6 * strong, ns, stab);
-      band.lead(s, ns, p.lead, 0.8 * strong, { double: occ > 0 && p.lead !== 'vibes' ? 'bell' : undefined, second: final ? 0.5 : undefined });
-      band.lead(s, answers(r, ns, at(s), n * 16, whereC), riffInst, 0.42, { track: 'bell' });
+      const end = i === top,
+        big = end ? 1 : turn ? 0.94 : 0.88;
+      go('lid', s, 1, 1);
+      go('bass', s, 0.6, end ? 0.9 : 0.75);
+      go('arp', s, 0.6, end ? 1 : 0.8);
+      go('pad', s, 0.55, end ? 1 : 0.85);
+      sc.bass(s, next, full, 0.9 * big);
+      if (p.rest !== 'chorus' || end) sc.arp(s, 0.62 * big);
+      sc.drums(s, 1, { crash: true, hat: end || late ? 0.5 : turn ? 0.42 : 0 });
+      sc.pad(s, 0.72 * big);
+      // струнные: со второй половины первого припева, дальше сразу
+      if (turn || n > 8) sc.pad(s, 0.5 * big, turn ? 0 : 8, n, 'str');
+      for (let q = 0; q < n; q += 8) {
+        sc.sing(s, sing.notes, p.lead, 0.8 * big, q);
+        // в последнем припеве второй голос отвечает голосу, где тот молчит
+        if (end && (q || n === 8)) sc.sing(s, reply, p.lead === 'voice' ? 'lead' : 'voice', 0.52, q, p.lead === 'voice' ? 0 : -12);
+      }
+      if (!end) sc.turn(s);
     } else if (id === 'solo') {
-      band.drums(s, mix({ hat: 1, extra: 0.45 }), { crash: true, fill: nxt?.id === 'break' ? null : fill() });
-      band.bass(s, next, 0.84, true);
-      band.keys(s, next, 0.54);
-      band.guitar(s, next, 'chank', 0.5);
-      band.pad(s, 0.4);
-      band.lead(s, n > 8 ? [...soloA.notes, ...moved(soloB.notes, 128)] : soloB.notes, p.solo, 0.78);
+      go('lid', s, 1, 1);
+      go('bass', s, 0.6, 0.7);
+      go('arp', s, 0.55, 0.75);
+      go('pad', s, 0.5, 0.75);
+      sc.bass(s, next, full, 0.86);
+      sc.arp(s, 0.62);
+      sc.drums(s, 1, { crash: true, hat: calm ? 0 : 0.4 });
+      sc.pad(s, 0.6);
+      sc.sing(s, solo.notes, 'lead', 0.78);
+      sc.turn(s);
     } else if (id === 'break') {
-      band.add('drum', s.bar * 16, 4, 49, 0.5 * d);
-      band.keys(s, next, 0.5, { low: true, still: true });
-      band.pad(s, 0.46);
-      for (let q = 0; q < (n - 1) * 16; q += 4) band.add('drum', s.bar * 16 + q, 0.5, q % 8 ? 42 : 70, 0.34);
-      // мотив припева один раз, негромко, дальше тишина мелодии
-      band.lead(s, refit(chorus.cells[0], n > 4 ? CELL * 2 : 0, at(s)), p.solo, 0.5);
-      if (n > 4) band.bass(s, next, 0.72, false, n - 4, n - 1);
-      if (d > 0.5) {
-        const b = (s.bar + n - 1) * 16;
-        '..k.k.kkssshhmml'.split('').forEach((c, q) => c !== '.' && band.add('drum', b + q, 1, { k: 36, s: 38, h: 50, m: 47, l: 45 }[c]!, 0.45 + q * 0.03));
-      }
-      band.bass(s, next, 0.8, false, n - 1);
+      go('lid', s, 0.75, 1);
+      go('bass', s, 0.3, 0.4);
+      go('arp', s, 0.1, 0.55);
+      go('pad', s, 0.6, n > 4 ? 0.3 : 0.6);
+      sc.pad(s, 0.6);
+      sc.add('drum', from, 8, DR.crash, 0.4 * p.drums);
+      if (n > 4) {
+        // голос почти один, потом возвращается глухое арпеджио
+        sc.sing(s, sing.notes.filter(x => x.at < 64), 'voice', 0.6);
+        sc.arp(s, 0.5, n / 2);
+        sc.bass(s, next, 'R-------------------------------', 0.6, n / 2);
+      } else sc.arp(s, 0.5);
+      if (!calm) sc.add('drum', from + (n - 2) * 16, 32, DR.rise, 0.45);
     } else {
-      const play = p.end === 'ring' ? n - 2 : n;
-      band.drums(s, mix({ hat: 1, extra: 0.45, clap: p.groove.clap }), { crash: true, fill: p.end === 'ring' ? fill() : null, to: play });
-      band.bass(s, next, 0.84, true, 0, play);
-      band.keys(s, next, 0.58, { to: play });
-      band.guitar(s, next, 'chank', 0.55, 0, play);
-      band.pad(s, 0.46, 0, play);
-      band.strings(s, 0.42, 0, play);
-      riffAt(0, play, 0.68);
-      if (p.end === 'ring') {
-        const b = (s.bar + play) * 16,
-          c = lastOf(s);
-        band.add('drum', b, 4, 49, 0.7 * d);
-        band.add('drum', b, 1, 36, 0.95 * Math.max(0.5, d));
-        band.add('bass', b, 24, 28 + mod(c.root - 4), 0.85);
-        const low = 48 + mod(c.root);
-        [low, ...c.tones.slice(1).map(t => snap([mod(c.root + t)], 65))].sort((x, y) => x - y).forEach((k, q) => band.add('ep', b, 28, k, 0.6, { late: q * 0.03 }));
-        band.pad({ ...s }, 0.42, play, n);
-        band.add(p.lead, b + 2, 16, snap(home.map(x => mod(x + lift)), 74), 0.55);
-      }
+      const play = ring ? n - 2 : n,
+        h = Math.ceil(play / 2);
+      go('lid', s, 1, 0.35);
+      go('bass', s, 0.5, 0.1);
+      go('arp', s, 0.6, 0);
+      go('pad', s, 0.6, 0);
+      sc.drums(s, 0, { b: h, crash: true, vel: 0.9 });
+      sc.bass(s, next, low, 0.76, 0, ring ? play : h);
+      sc.arp(s, 0.6, 0, ring ? play - 2 : play);
+      sc.pad(s, 0.5, 0, n);
+      if (ring) sc.bass(s, next, 'R-------------------------------', 0.7, play);
     }
   });
-  // ноты за концом песни и до начала не нужны
-  const notes = band.notes.filter(n => n.at >= 0 && n.at < bars * 16).sort((a, b) => a.at - b.at),
-    total = bars * 16 * sec16,
-    out = sections[sections.length - 1];
+  const sec16 = 15 / p.bpm,
+    sum = total * 16 * sec16;
   return {
     seed,
     tape,
     title: name,
     key,
     bpm: p.bpm,
-    bars,
+    bars: total,
     sections,
-    notes,
-    sec: total + (p.end === 'ring' ? 1.5 : 0.2),
+    notes: sc.notes.filter(n => n.at >= 0 && n.at < total * 16).sort((a, b) => a.at - b.at),
+    sec: sum + (ring ? 2.5 : 0.2),
     plan: p,
-    harmony: h,
-    scores: { verse, verse2, pre, chorus, chorus2, soloA, soloB, riff },
-    fade: p.end === 'fade' ? [(out.bar + 1) * 16 * sec16, total - 0.4] : null,
+    moves: m,
+    scores: { say, sing, solo },
+    fade: ring ? [(total - 1) * 16 * sec16, sum + 2.2] : [(last.bar + last.bars / 2) * 16 * sec16, sum - 0.2],
   };
+}
+/** Ответ: в паузах мелодии длиннее полутора четвертей — одна долгая нота аккорда. */
+function answer(ns: readonly Mel[], at: (s: number) => Chord, end: number): Mel[] {
+  const out: Mel[] = [];
+  let k = 67,
+    from = 0;
+  for (const n of [...ns, { at: end, len: 0, key: 0 }]) {
+    const a = Math.ceil(from / 4) * 4,
+      len = Math.min(24, n.at - a - 2);
+    if (len >= 6) {
+      const c = at(a + 1);
+      k = snap(pcs(c, c.tones.slice(1)), k + (out.length % 2 ? 3 : -2));
+      if (k > 74 || k < 60) k = snap(pcs(c), 67);
+      out.push({ at: a, len, key: k });
+    }
+    from = n.at + n.len;
+  }
+  return out;
 }
 export const remember = (past: Past[], t: Tune): Past[] => [...past, pastOf(t.plan, t.title)].slice(-6);
