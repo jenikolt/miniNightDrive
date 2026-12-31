@@ -3,9 +3,13 @@
 CITY_COL = dict(metalDark=(.1, .11, .13), metalPaint=(.5, .52, .5), metalRust=(.3, .17, .1), concrete=(.45, .44, .42), brick=(.4, .17, .12),
     plasticCity=(.75, .73, .68), glowWarm=(1, .72, .36), glowCold=(.8, .95, 1), glowRed=(1, .2, .1), vendingFace=(.3, .55, .85),
     foliage=(.12, .26, .1), cloth=(.6, .1, .08), sign=(.95, .4, .6), signFrame=(.2, .2, .23), roofTop=(.2, .2, .21), wire=(.03, .03, .03),
-    glassCity=(.6, .8, .85, .25))
+    glassCity=(.6, .8, .85, .25), bark=(.24, .18, .13), mesh=(.36, .4, .44))
 COL.update(CITY_COL)
 METAL += tuple(m for m in ('metalDark', 'signFrame') if m not in METAL)
+# подробный набор: run.sh city --hi пишет assets/models/hi/city.glb
+HI = bool(globals().get('HI'))
+def pick(lo, hi): return hi if HI else lo
+HI_MODELS['city'] = ['treeBare', 'treeRound', 'treePine', 'treeWillow', 'hedge']
 _build0 = build
 def build(name):
     o = _build0(name)
@@ -15,7 +19,18 @@ def build(name):
         if bad: raise ValueError(f'{name}: чужие материалы {bad}')
         print('               ', ' '.join(f'{m}:{sum(int((q.tri[3] == m).sum()) for q in walk(BUILT[name]) if q.tri)}' for m in used),
             '| узлы:', ' '.join(q.name for q in walk(BUILT[name])[1:]) or '—')
+        back_side(name, o)
     return o
+def back_side(name, o):
+    """Только для листов: листва, ткань и сетка в игре видны с двух сторон, а лист снимается с отсечением."""
+    for q in walk(BUILT[name]):
+        if not q.tri: continue
+        k = np.repeat(np.isin(q.tri[3], ('foliage', 'cloth', 'mesh')), 3)
+        if not k.any(): continue
+        P, N, me = q.tri[0][k][::-1], q.tri[1][k][::-1], bpy.data.meshes.new(PRE + name + '.back'); n = len(P)
+        me.from_pydata([tuple(v) for v in to_bl(P)], [], [(i, i + 1, i + 2) for i in range(0, n, 3)]); me.materials.append(material(str(q.tri[3][k[::3]][0])))
+        me.polygons.foreach_set('use_smooth', [True] * (n // 3)); me.normals_split_custom_set([tuple(v) for v in to_bl(N)])
+        b = bpy.data.objects.new(PRE + name + '.back.' + q.name, me); scene().collection.objects.link(b); b.parent = o
 
 def bar(p, mat, a, b, w, d=None, up=(0, 1, 0), caps='', sides=4):
     """Рейка от a к b: w — по горизонтали поперёк, d — вдоль up. Кромки сглажены нормалями: блик бежит, как по круглой.
