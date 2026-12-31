@@ -46,7 +46,7 @@
 | `bump` | стык дороги | [impactSoft_heavy_000](https://kenney.nl/assets/impact-sounds), [Car Door Opening and Closing](https://freesound.org/s/170575/), [impactSoft_heavy_001](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_002](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_003](https://kenney.nl/assets/impact-sounds) |
 | `drip` | капля по крыше | [Rain from Inside a Car](https://freesound.org/s/369492/) |
 | `tyreDry` | шины по сухому, петля | [Driving.WAV](https://freesound.org/s/369245/) |
-| `tyreWet` | шины по мокрому, петля | [Cars driving on a wet road (3).MP3](https://freesound.org/s/396488/), [Cars driving on a wet road (2).MP3](https://freesound.org/s/396489/) |
+| `tyreWet` | шины по мокрому, петля | [Cars driving on a wet road (3).MP3](https://freesound.org/s/396488/) |
 | `rainRoof` | дождь по крыше, петля | [Rain.wav](https://freesound.org/s/420469/) |
 | `rainDrops` | капли рядом, петля | [Rain from Inside a Car](https://freesound.org/s/369492/) |
 | `hum` | ночной город, петля | [120307_ManhattanWide01.wav](https://freesound.org/s/212146/) |
