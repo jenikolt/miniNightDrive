@@ -133,7 +133,7 @@ test('у каждой записи есть источник и лицензия
 
 // ——— вода под колёсами
 const out = await build({
-    stdin: { contents: `export * from './src/audio/puddles'; export { layers } from './src/audio/tyres'; export { createSim } from './src/sim'; export { streetAt } from './src/sim/curve';`, resolveDir: ROOT },
+    stdin: { contents: `export * from './src/audio/puddles'; export { layers, waterAt } from './src/audio/tyres'; export { createSim } from './src/sim'; export { streetAt } from './src/sim/curve';`, resolveDir: ROOT },
     bundle: true,
     write: false,
     format: 'esm',
@@ -141,8 +141,8 @@ const out = await build({
   }),
   A = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64')),
   /** Слой шин при громкостях levels.json, дБ; k — км/ч. */
-  tyres = (k, wet, rain) => {
-    const l = A.layers(k / 3.6, wet, rain),
+  tyres = (k, wet, rain, pool = 1) => {
+    const l = A.layers(k / 3.6, wet, rain, pool),
       e = (n, g) => 10 ** (LEVELS[n] / 10) * g * g;
     return 10 * Math.log10(e('tyreDry', l.dry) + e('tyreFilm', l.film) + e('tyreWet', l.hiss) + e('tyreSpray', l.spray) + 1e-12);
   },
@@ -161,15 +161,43 @@ const out = await build({
     }
     return hits;
   };
-test('шины: мокро на 45 км/ч громче сухого не меньше чем на 10 дБ, растёт со скоростью и водой, стоя молчит', () => {
+test('шины: по воде на 45 км/ч громче сухого не меньше чем на 8 дБ, растёт со скоростью и водой, стоя молчит', () => {
   const wet = tyres(45, 1, 0.85),
     dry = tyres(45, 0.12, 0);
-  assert.ok(wet >= -27.7, `мокро ${wet.toFixed(1)}`); // −2,3 дБ снимет заводская общая громкость
-  assert.ok(wet - dry >= 10, `мокро ${wet.toFixed(1)}, сухо ${dry.toFixed(1)}`);
+  assert.ok(wet >= -31 && wet <= -27.4, `по воде ${wet.toFixed(1)}`); // «немного убавить»: было −26
+  assert.ok(wet - dry >= 8, `мокро ${wet.toFixed(1)}, сухо ${dry.toFixed(1)}`);
   assert.ok(tyres(0, 1, 1) < -80);
   for (let k = 5; k <= 60; k += 5) assert.ok(tyres(k, 1, 0.85) > tyres(k - 5, 1, 0.85), `${k} км/ч`);
   for (let w = 0.2; w <= 1; w += 0.1) assert.ok(tyres(45, w, 0.5) >= tyres(45, w - 0.1, 0.5) - 0.01, `мокрость ${w}`);
   assert.ok(tyres(60, 1, 1) < -23.5, 'быстрая езда не громче песни');
+});
+test('вода участками: не сплошь, с долгими тихими промежутками, и в дождь её больше', () => {
+  const look = wet => {
+      const runs = [[], []];
+      let on = -1,
+        from = 0,
+        wetM = 0;
+      for (let d = 0; d < 40000; d++) {
+        const k = A.waterAt(d, wet) > 0.4 ? 1 : 0;
+        wetM += k;
+        if (k !== on) {
+          if (on >= 0) runs[on].push(d - from);
+          ((on = k), (from = d));
+        }
+      }
+      const mid = a => a.sort((x, y) => x - y)[a.length >> 1];
+      if (process.env.SHOW) console.log(wet, wetM / 400, '%', mid(runs[1]), mid(runs[0]), runs[1].at(-1), runs[0].at(-1));
+      return { share: wetM / 40000, wet: mid(runs[1]), dry: mid(runs[0]), most: runs[1].at(-1), gap: runs[0].at(-1) };
+    },
+    rain = look(1),
+    after = look(0.85),
+    drizzle = look(0.75);
+  assert.ok(rain.share > 0.25 && rain.share < 0.42, `доля в дождь ${rain.share}`);
+  assert.ok(after.share < rain.share && drizzle.share < after.share && drizzle.share > 0.08);
+  assert.ok(rain.most <= 60, `по воде подряд ${rain.most} м`);
+  assert.ok(rain.dry >= 30 && rain.gap <= 500, `тихо обычно ${rain.dry} м, самое долгое ${rain.gap} м`);
+  assert.ok(tyres(45, 1, 0.85) - tyres(45, 1, 0.85, 0) >= 6, 'между участками заметно тише');
+  assert.ok(tyres(45, 1, 0.85, 0) > tyres(45, 0.12, 0), 'влажный асфальт всё же слышнее сухого');
 });
 test('шины: морось, дождь и мокро после дождя — разный состав слоёв', () => {
   const drizzle = A.layers(12.5, 0.75, 0.35),

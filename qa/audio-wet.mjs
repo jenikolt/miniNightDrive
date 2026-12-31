@@ -34,15 +34,15 @@ await open(async p => {
     console.log('слой шин, дБ на слух (общая громкость 0,85)\nкм/ч'.padEnd(62) + Object.keys(WEATHER).map(n => n.padStart(12)).join(''));
     for (const k of [5, 10, 20, 30, 45, 60]) {
       const row = [];
-      for (const w of Object.values(WEATHER)) row.push(loud((await render(p, { sec: 6, vol, car: { speed: k / 3.6, rpm: 0.5 }, env: { ...w, mood }, only: ['road'] })).m.subarray(SR), true));
+      for (const w of Object.values(WEATHER)) row.push(loud((await render(p, { sec: Math.max(12, Math.min(40, 1500 / k)), vol, car: { speed: k / 3.6, rpm: 0.5 }, env: { ...w, mood }, only: ['road'] })).m.subarray(SR), true));
       console.log(String(k).padEnd(14) + row.map(x => x.toFixed(1).padStart(12)).join(''));
     }
   }
   const ride = { car: { speed: 12.5, rpm: 0.55 }, vol, tape },
     SCENES = {
       'сухо-45': { ...ride, sec: 16, env: { ...WEATHER.сухо, mood } },
-      'мокро-45': { ...ride, sec: 16, env: { ...WEATHER.дождь, mood }, step: `(t,car)=>{${wiper}}` },
-      'после-дождя-45': { ...ride, sec: 16, env: { ...WEATHER['после дождя'], mood } },
+      'мокро-45': { ...ride, sec: 45, env: { ...WEATHER.дождь, mood }, step: `(t,car)=>{${wiper}}` },
+      'после-дождя-45': { ...ride, sec: 45, env: { ...WEATHER['после дождя'], mood } },
       лужи: { ...ride, sec: 35, env: { ...WEATHER.дождь, mood }, step: puddles },
       мост: { ...ride, sec: 18, env: { ...WEATHER['после дождя'], river: 1, mood: { ...mood, neon: 0, plain: 1 } }, step: `(t,car,env)=>{env.bridge=t>4&&t<13?1:0}` },
       'погода-подряд': { ...ride, sec: 36, env: { ...WEATHER.сухо, mood }, step: `(t,car,env)=>{const k=[[0,0,.12],[8,.35,.75],[18,.85,1],[28,0,.85],[36,0,.85]];let i=0;while(i<3&&t>=k[i+1][0])i++;const f=Math.min(1,(t-k[i][0])/3),a=k[Math.max(0,i-1)],b=k[i];env.rain=a[1]+(b[1]-a[1])*f;env.wet=a[2]+(b[2]-a[2])*f}` },
