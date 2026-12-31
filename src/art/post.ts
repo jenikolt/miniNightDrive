@@ -6,7 +6,7 @@ import { artOf } from './index';
 import { glassU } from './materials';
 import { Pass } from './pass';
 import { ART, A, T } from './shared';
-import { CHROMA_FRAG, COPY_FRAG, DOWN_FRAG, FILM_FRAG, FILM_ID, UP_FRAG } from './glsl/film';
+import { CHROMA_FRAG, DOWN_FRAG, FILM_FRAG, FILM_ID, UP_FRAG } from './glsl/film';
 import { CABIN } from '../core/layout';
 type RT = THREE.WebGLRenderTarget;
 export function createPost(ctx: Ctx): Post | null {
@@ -19,22 +19,20 @@ export function createPost(ctx: Ctx): Post | null {
     rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(8, 8, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, depthBuffer: false, ...o }),
     samples = lv ? 4 : 0,
     city = rt({ depthBuffer: true, samples }),
-    frame = rt({ depthBuffer: true, samples }),
     soft = rt({ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }),
     chain: RT[] = Array.from({ length: lv > 1 ? 5 : 2 }, () => rt()),
     ups: RT[] = chain.slice(1).map(() => rt()),
     chroma = lv > 1 ? [rt(SIGNED), rt(SIGNED)] : null,
     px = () => ({ value: new THREE.Vector2() });
   T.city.value = soft.texture;
-  const copy = new Pass('copy', { tMap: { value: city.texture } }, COPY_FRAG),
-    down = new Pass('down', { tMap: { value: null }, uPx: px(), uFirst: { value: 0 } }, DOWN_FRAG),
+  const down = new Pass('down', { tMap: { value: null }, uPx: px(), uFirst: { value: 0 } }, DOWN_FRAG),
     up = new Pass('up', { tMap: { value: null }, tAdd: { value: null }, uPx: px() }, UP_FRAG),
     chr = chroma ? new Pass('chroma', { tMap: { value: null }, uSt: px(), uGo: { value: 0 } }, CHROMA_FRAG) : null,
     size = { w: 8, h: 8, W: 8, H: 8 },
     film = new Pass(
       'film',
       {
-        tFrame: { value: frame.texture },
+        tFrame: { value: city.texture },
         tBloom: { value: ups[0].texture },
         tWide: { value: ups[ups.length - 1].texture },
         tChroma: { value: chroma ? chroma[0].texture : chain[0].texture },
@@ -94,7 +92,6 @@ export function createPost(ctx: Ctx): Post | null {
     resize(w, h, W, Hh) {
       Object.assign(size, { w, h, W, H: Hh });
       city.setSize(w, h);
-      frame.setSize(w, h);
       const s = lv > 1 ? 2 : 3;
       soft.setSize(Math.ceil(w / s), Math.ceil(h / s));
       // телефон: две ступени через три вместо трёх через две — на два прохода меньше
@@ -136,10 +133,9 @@ export function createPost(ctx: Ctx): Post | null {
         down.u.uFirst.value = 0;
         step(down, city, soft);
         // салон поверх города; вне стёкол его закроет сам салон
-        frame.scissorTest = true;
-        frame.scissor.copy(b);
-        copy.render(r, frame);
-        frame.scissorTest = false;
+        // отдельной копии нет: сведённую картинку города стёкла читают уменьшенной (soft), а сам он остаётся в той же цели
+        city.scissorTest = false;
+        r.setRenderTarget(city);
         r.autoClear = false;
         r.clear(false, true, false);
         P.w = 1;
@@ -147,7 +143,7 @@ export function createPost(ctx: Ctx): Post | null {
         P.w = 0;
         r.autoClear = true;
       }
-      const src = inside ? frame : city;
+      const src = city;
       down.u.uFirst.value = 1;
       step(down, src, chain[0]);
       down.u.uFirst.value = 0;

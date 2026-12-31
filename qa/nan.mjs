@@ -68,10 +68,16 @@ try {
               const guilty = [],
                 byMat = new Map();
               P.ctx.scene.traverse(o => o.isMesh && o.visible && byMat.set(o.material.name, [...(byMat.get(o.material.name) ?? []), o]));
+              // перерисовываем тот же миг: если точка пропала и так, скрывать материалы бесполезно
+              for (let k = 0; k < 4; k++) P.step(0, 1);
+              if (!sum()) {
+                res.bad.push({ stop: i, view: v ?? 'road', n, guilty: ['вспышка на один кадр'], at: s.find(e => e.n).at });
+                continue;
+              }
               for (const [name, l] of byMat) {
                 const keep = l.map(o => o.material.visible);
                 l.forEach(o => (o.material.visible = false));
-                for (let k = 0; k < 4; k++) P.step(1 / 600, 1);
+                for (let k = 0; k < 4; k++) P.step(0, 1);
                 if (sum() < n * 0.5) guilty.push(name + ': ' + [...new Set(l.map(o => o.name))].slice(0, 6).join(', '));
                 l.forEach((o, j) => (o.material.visible = keep[j]));
               }
@@ -85,7 +91,7 @@ try {
       frames += r.frames;
       bad += r.bad.length;
       console.log(`${d} зерно ${seed}: кадров ${r.frames}, с NaN ${r.bad.length}, самая яркая точка ${r.top.toFixed(1)}`);
-      for (const e of r.bad.slice(0, 4)) console.log('  ', JSON.stringify(e));
+      for (const e of r.bad.slice(0, 4)) console.log('  ', JSON.stringify(e).slice(0, 600));
       await p.close();
     }
   console.log(`итого кадров ${frames}, плохих ${bad}`);

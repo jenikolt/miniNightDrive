@@ -1,7 +1,6 @@
 // Плёнка. Один последний проход переводит свет в экранный цвет, добавляет ореолы и помехи и растягивает кадр на холст.
 import { NOISE } from './common';
 export const FILM_ID = { clean: 0, vhs: 1, film: 2 } as const;
-export const COPY_FRAG = /* glsl */ `uniform sampler2D tMap; void main() { gl_FragColor = vec4( textureLod( tMap, vUv, 0.0 ).rgb, 1.0 ); }`;
 export const DOWN_FRAG = /* glsl */ `uniform sampler2D tMap; uniform vec2 uPx; uniform float uFirst;
 vec3 t( vec2 o ) { return clamp( textureLod( tMap, vUv + o * uPx, 0.0 ).rgb, 0.0, 12.0 ); }
 /* яркие точки взвешены: одинокая искра не мигает в ореоле */
