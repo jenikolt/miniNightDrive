@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Ночная поездка" />
-    <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="stylesheet" href="app.css?h=3750f5b6">
+    <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="stylesheet" href="app.css?h=40c07458">
   </head>
   <body>
     <canvas id="scene" aria-label="Салон машины и ночная улица за лобовым стеклом, трёхмерная сцена"></canvas>
@@ -23,7 +23,8 @@
         <button type="button" class="key" data-turn="straight" aria-label="Ехать прямо"><svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" /></svg></button>
         <button type="button" class="key" data-turn="right" aria-label="На следующем повороте направо"><svg viewBox="0 0 24 24"><path d="M5 20v-7a3 3 0 0 1 3-3h10M14 5l5 5-5 5" /></svg></button>
         <button type="button" class="key" data-turn="back" aria-label="Развернуться"><svg viewBox="0 0 24 24"><path d="M18 20V10a5 5 0 0 0-10 0v8M4 14l4 4 4-4" /></svg></button>
-        <button type="button" class="key wide" id="bStop"></button>
+        <button type="button" class="key" id="bMusic" aria-label="Магнитола"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" /></svg></button>
+        <button type="button" class="key wide" id="bStop">Остановиться</button>
         <button type="button" class="key wide" id="bOut" hidden></button>
       </div>
     </div>
@@ -42,6 +43,6 @@
     <div id="fade"></div>
     <div id="toasts" role="status"></div>
     <div id="panels"></div>
-    <script>window.__STAMPS__={"audio/cabin.mp3":"2674486f","audio/city.mp3":"991b5e3d","audio/clips.json":"23bf8e62","audio/far.mp3":"a34dfd62","audio/motor.mp3":"5021c41e","audio/notes/bass.mp3":"47579286","audio/notes/ep.mp3":"20e5f58b","audio/notes/guitar.mp3":"123bb730","audio/notes/perc.mp3":"d44d4c22","audio/notes/vibes.mp3":"69e3c471","audio/road.mp3":"11c183ee","audio/SOURCES-MUSIC.md":"7e6ebf08","audio/SOURCES.md":"b1f03f0b","models/cabin.glb":"81b924f8","models/city.glb":"86273de8","models/hands.glb":"c0759652","models/hi/cabin.glb":"afd7bd1e","models/hi/hands.glb":"d8fd2b41","textures/dials.webp":"84b7ef6f","textures/hi/rooms.webp":"894b9530","textures/hi/shops.webp":"4ad925e0","textures/hi/signs.webp":"a58aea9d","textures/hi/skin_ao.webp":"6ae19017","textures/hi/skin_n.webp":"e04658ff","textures/rooms.webp":"fdc6d88a","textures/shops.webp":"78270d24","textures/signs.webp":"63cec9cf","textures/signs_cabin.webp":"de2edb2b","textures/skin_ao.webp":"b05bc472","textures/skin_n.webp":"536c79c5","textures/stereo.webp":"05218f4b"}</script><script src="app.js?h=e6dbbc33"></script>
+    <script>window.__STAMPS__={"audio/cabin.mp3":"2674486f","audio/city.mp3":"65ff3452","audio/clips.json":"c284ffb7","audio/far.mp3":"a34dfd62","audio/motor.mp3":"1b3f8df7","audio/place.mp3":"a14340f7","audio/road.mp3":"01fc56b6","audio/SOURCES-MUSIC.md":"126b2b2d","audio/SOURCES.md":"263f364b","models/cabin.glb":"ca6e475c","models/city.glb":"c9065cc0","models/hands.glb":"8bad1cff","models/hi/cabin.glb":"afd7bd1e","models/hi/city.glb":"1553a011","models/hi/hands.glb":"a1a9222d","textures/dials.webp":"84b7ef6f","textures/hi/rooms.webp":"aa57f1a8","textures/hi/rooms_b.webp":"40496347","textures/hi/rooms_d.webp":"eea8e407","textures/hi/shops.webp":"909bb471","textures/hi/shops_b.webp":"b8e6b9a8","textures/hi/shops_d.webp":"1843b625","textures/hi/signs.webp":"635281b4","textures/hi/skin_ao.webp":"6ae19017","textures/hi/skin_n.webp":"e04658ff","textures/rooms.webp":"c5f876c0","textures/rooms_b.webp":"ae9ce2b1","textures/rooms_d.webp":"e6be0e89","textures/shops.webp":"bc1774c7","textures/shops_b.webp":"d9026c80","textures/shops_d.webp":"fd9da21d","textures/signs.webp":"cb199ce2","textures/signs_cabin.webp":"de2edb2b","textures/skin_ao.webp":"b05bc472","textures/skin_n.webp":"536c79c5","textures/stereo.webp":"05218f4b"}</script><script src="app.js?h=e0133f9a"></script>
   </body>
 </html>
