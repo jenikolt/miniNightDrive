@@ -109,13 +109,13 @@ async function drive(minutes, seed, asks) {
   audio.beat = () => ({ playing: true, beat: now * 1.6, bar: 0, bpm: 96, section: 'verse', title: 'проба', tape: 'evening' });
   const heard = {};
   audio.play = n => (heard[n] = (heard[n] ?? 0) + 1);
-  const cp = M.createCar(ctx), h = M.createHands(ctx), c = M.controls(ctx), rnd = M.rng(seed * 31 + 5);
+  const t1 = performance.now(), cp = M.createCar(ctx), t2 = performance.now(), h = M.createHands(ctx), t3 = performance.now(), c = M.controls(ctx), rnd = M.rng(seed * 31 + 5);
   if (a.break === 'off') Object.defineProperty(h.brain, 'update', { value: (up => function (dt, l, s) { return up.call(this, dt, { ...l, onWheel: { left: true, right: true }, moving: false }, s); })(h.brain.update) });
   if (a.break === 'idle') h.brain.pick = () => 'tap';
   const roots = h.models.map(m => m.root),
     arms = [h.R, h.L],
     skins = roots.map(r => (r.updateMatrix(), { r, s: skinOf(h.models.find(m => m.root === r)) })),
-    r = { frames: 0, moving: 0, both: 0, none: 0, rim: 0, rimAt: '', deep: 0, knob: 0, knobAt: '', gap: 1, gapAt: '', close: 0, v: 0, vAt: '', acc: 0, accAt: '', swaps: 0, asks: 0, answered: 0, late: 0, held: 0, lone: 0, bend: 0, wait: 0, turns: 0, slips: 0, trace: [] },
+    r = { frames: 0, moving: 0, both: 0, none: 0, rim: 0, rimAt: '', deep: 0, knob: 0, knobAt: '', gap: 1, gapAt: '', close: 0, v: 0, vAt: '', acc: 0, accAt: '', swaps: 0, asks: 0, answered: 0, ms: 0, late: 0, held: 0, lone: 0, bend: 0, wait: 0, turns: 0, slips: 0, trace: [] },
     K = new THREE.Vector3(), prev = arms.map(() => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), n: 0 })), v = new THREE.Vector3(), d = new THREE.Vector3(),
     list = ['volume', 'tape', 'wipers', 'key', 'handbrake'], pending = new Set(), worst = { rim: [], acc: [], by: {}, ev: [] };
   // подряд идущие плохие кадры — один случай
@@ -130,8 +130,10 @@ async function drive(minutes, seed, asks) {
     const dt = 1 / 60;
     now += dt;
     car.update(dt, now);
+    const t4 = performance.now();
     cp.update?.(dt, now);
     h.update(dt, now);
+    r.ms += performance.now() - t4;
     if (asks && now > next) {
       next = now + 0.4 + rnd() * rnd() * 30; // в среднем раз в 8 с, бывают очередями
       const w = list[Math.floor(rnd() * (car.view.speed > 0.5 ? 3 : 5))], p = { t: now, w };
@@ -206,6 +208,7 @@ async function drive(minutes, seed, asks) {
     if (i % 10 === 9) await null;
   }
   r.swaps = h.st.swaps;
+  r.start = [t2 - t1, t3 - t2];
   r.kinds = {};
   for (const x of h.brain.log) r.kinds[x.id] = (r.kinds[x.id] ?? 0) + 1;
   r.log = h.brain.log;
@@ -222,7 +225,7 @@ const t0 = Date.now(), min = +(a.min ?? 10), seed = +(a.seed ?? 7);
 for (const [title, asks] of [['Спокойная езда', false], ['Просьбы в случайный миг', true]]) {
   const r = await drive(min, seed + +asks, asks);
   await new Promise(q => setTimeout(q));
-  console.log(`${title}: ${min} мин, поворотов ${r.turns}, перекладываний ${r.swaps}, прервано дел ${r.cut}`);
+  console.log(`${title}: ${min} мин, поворотов ${r.turns}, перекладываний ${r.swaps}, прервано дел ${r.cut}; кадр рук и машины ${(r.ms / r.frames).toFixed(3)} мс, сборка машины ${r.start[0].toFixed(0)} мс, рук ${r.start[1].toFixed(0)} мс`);
   ok('рука на руле', r.none === 0, `на ходу обе ${((r.both / r.moving) * 100).toFixed(0)} % времени, ни одной — ${r.none} кадров`);
   ok('поворот в две руки', r.lone <= r.bend * 0.06, `в поворотах одной рукой ${((r.lone / r.bend) * 100).toFixed(0)} % времени`);
   // держит обод — ни одного кадра; в быстром перелёте кончик пальца может задеть обод на 1/30 с: до 3 кадров из 18000
