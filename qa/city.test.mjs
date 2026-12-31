@@ -2,7 +2,7 @@
 // Каждая проверка показана и на нарочно испорченном состоянии: последние тесты ломают город и машину и ждут отказа.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { S, auditBlock, auditCity, depth, corners, Watch } from './city-audit.mjs';
+import { S, auditBlock, auditCity, darkness, depth, corners, Watch } from './city-audit.mjs';
 import { dice, mark, rides, TURNS } from './city-ride.mjs';
 
 const { createSim, MEMORY } = S;
@@ -246,12 +246,31 @@ test('Шаг правил в среднем до 0,05 мс, ни один не �
   assert.ok(worst < 2, `самый долгий ${worst}`);
 });
 
+test('В переулке всегда есть огонёк впереди', () => {
+  const blocks = [];
+  for (let seed = 1001; seed < 1013; seed++) blocks.push(...createSim({ seed }).city.blocks.values());
+  const check = () => {
+    const l = darkness(blocks).sort((a, b) => a - b),
+      p95 = l[Math.floor(l.length * 0.95)];
+    assert.ok(l.length > 100 && p95 < 50 && l.at(-1) < 80, `без огней подряд: 95 % ${p95}, дольше всего ${l.at(-1)}`);
+    return l;
+  };
+  const l = check();
+  console.log('в переулках без вывесок подряд, м: медиана', l[l.length >> 1].toFixed(0), 'дольше всего', l.at(-1).toFixed(0));
+  for (const b of blocks) if (b.district === 'lanes') for (const h of b.houses) if (h.seed % 4) h.signs = [];
+  assert.throws(check, /без огней/);
+});
 // ——— проверки проверок
 const some = () => createSim({ seed: 7 });
 test('Испорченный квартал не проходит', () => {
   const sim = some(),
     fresh = () => structuredClone([...sim.city.blocks.values()].find(b => b.houses.some(h => h.signs.length > 1) && b.district === 'neon'));
   assert.deepEqual(auditBlock(fresh()), []);
+  const front = (b, scene, kind) => {
+    const h = b.houses[5];
+    h.scene = h.base = scene;
+    b.props.push({ kind, x: h.x + Math.sin(h.yaw) * (h.d / 2 + 2), z: h.z + Math.cos(h.yaw) * (h.d / 2 + 2), yaw: 0, v: 0 });
+  };
   const breaks = {
     налезли: b => ((b.houses[6].x += (b.houses[7].x - b.houses[6].x) * 0.3), (b.houses[6].z += (b.houses[7].z - b.houses[6].z) * 0.3)),
     тротуаре: b => ((b.houses[7].x += Math.sin(b.houses[7].yaw) * 0.2), (b.houses[7].z += Math.cos(b.houses[7].yaw) * 0.2)),
@@ -264,6 +283,8 @@ test('Испорченный квартал не проходит', () => {
       (b.props.find(p => p.kind === 'lamp').z = b.nodes[0].z - 30)
     ),
     'мелочь в доме': b => ((b.props[0].x = b.houses[3].x), (b.props[0].z = b.houses[3].z)),
+    'у двери гостиницы': b => front(b, 'hotel', 'vending'),
+    'перед магазинчиком': b => front(b, 'konbini', 'pole'),
     спорят: b => (b.houses[3].scene = b.houses[3].scene === 'hotel' ? 'konbini' : 'hotel'),
     негодный: b => (b.houses[2].floors = NaN),
   };

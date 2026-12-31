@@ -7,7 +7,9 @@ import type { Row } from './houses';
 
 /** Машины у бордюра стороны: места на оси улицы. Водитель ищет между ними, где встать. */
 export type Parked = readonly number[];
-const f = frame();
+const f = frame(),
+  /** Столько метров в обе стороны от двери гостиницы свободно. */
+  DOOR = 3.2;
 export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Parked[], void> {
   const D = DISTRICT[b.district],
     P = D.props,
@@ -21,8 +23,27 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
       z = ax.len - mouthOf(b, k, 1) - 1.2,
       len = z - a,
       kerb = st.road / 2 + (lane ? 0.28 : 0.5),
-      busy: [number, number][] = [];
-    const free = (s: number, half: number) => s - half > a - 1 && s + half < z + 1 && !busy.some(([p, q]) => s + half > p && s - half < q);
+      busy: [number, number][] = [],
+      // вход гостиницы открыт весь, витрину магазинчика не перечёркивает высокое
+      shut = rows[k].houses
+        .filter(h => h.scene)
+        .map(h => ({
+          s: ax.project(h.x + (Math.sin(h.yaw) * h.d) / 2, h.z + (Math.cos(h.yaw) * h.d) / 2).s,
+          r: h.scene === 'hotel' ? DOOR : h.w / 2 - 0.2,
+          tall: h.scene !== 'hotel',
+        })),
+      open = (s: number, half: number, tall = false) =>
+        shut.every(q => (q.tall && !tall) || Math.abs(s - q.s) >= q.r + (q.tall ? 0 : half));
+    /** Ближайшее к s место для столба: от двери и витрины — к краю фасада. null — столбу здесь не стоять. */
+    const post = (s: number): number | null => {
+      for (let i = 0; i < 80; i++) {
+        const q = s + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.3;
+        if (q > a - 0.5 && q < z + 0.5 && open(q, 0.3, true) && !busy.some(([u, v]) => q + 0.7 > u && q - 0.7 < v)) return q;
+      }
+      return null;
+    };
+    const free = (s: number, half: number) =>
+      open(s, half) && s - half > a - 1 && s + half < z + 1 && !busy.some(([p, q]) => s + half > p && s - half < q);
     /** side — от оси к кварталу. Лицо (+z) к дороге, по ходу a→b или против. */
     const put = (kind: PropKind, s: number, side: number, v: number, half: number, face: 'road' | 'along' | 'back' = 'road') => {
       ax.frame(s, f);
@@ -36,14 +57,23 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
     // светофор за перекрёстком, лицом к тем, кто подъезжает
     const e = w > 0 ? 0 : 1,
       other = b.streets[ENDS[k][e]];
-    if (!lane && other.kind !== 'lane') put('signal', e ? z + 0.6 : a - 0.6, kerb, other.kind === 'avenue' ? 0 : 1, 0.8, e ? 'along' : 'back');
+    if (!lane && other.kind !== 'lane')
+      put('signal', e ? z + 0.6 : a - 0.6, kerb, other.kind === 'avenue' ? 0 : 1, 0.8, e ? 'along' : 'back');
     // столбы держит левая сторона улицы, фонари переулка висят напротив
     const poles = st.wires && w < 0,
       n = Math.max(1, Math.round(len / 27)),
       step = len / n;
-    if (poles) for (let i = 0; i < n; i++) put('pole', a + step * (i + 0.5), kerb, r.int(0, 2), 0.7);
+    if (poles)
+      for (let i = 0; i < n; i++) {
+        const s = post(a + step * (i + 0.5)),
+          v = r.int(0, 2);
+        if (s !== null) put('pole', s, kerb, v, 0.7);
+      }
     if (!(lane && poles))
-      for (let i = 0; i < n; i++) put('lamp', a + step * (i + (poles ? 0.06 : w < 0 ? 0.3 : 0.75)) + r.range(-0.6, 0.6), kerb, lane ? 1 : 0, 0.7);
+      for (let i = 0; i < n; i++) {
+        const s = post(a + step * (i + (poles ? 0.06 : w < 0 ? 0.3 : 0.75)) + r.range(-0.6, 0.6));
+        if (s !== null) put('lamp', s, kerb, lane ? 1 : 0, 0.7);
+      }
     // машины у бордюра: одна кучка на полсотни метров, чтобы между ними было где встать
     if (!lane)
       for (let from = a + 4; from + 30 < z; from += 50) {
@@ -66,7 +96,11 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
     };
     if (!lane) {
       for (const [kind, half, side, k1] of [
-        ['hydrant', 0.6, 0, 1], ['mailbox', 0.5, 0, 1], ['phone', 0.8, 0.3, 1], ['planter', 1, 0, 0.5], ['bench', 1.1, 0.1, 1],
+        ['hydrant', 0.6, 0, 1],
+        ['mailbox', 0.5, 0, 1],
+        ['phone', 0.8, 0.3, 1],
+        ['planter', 1, 0, 0.5],
+        ['bench', 1.1, 0.1, 1],
       ] as const)
         for (let i = amount(P[kind] * k1); i > 0; i--) {
           const s = r.range(a, z);
@@ -84,7 +118,8 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
     // у стен: место у края фасада, дверь посередине свободна
     const ends: { h: House; u: number }[] = [];
     for (const h of rows[k].houses)
-      if (h.scene !== 'hotel' && h.w > 5.5) for (const u of [-1, 1]) if (!h.signs.some(q => q.kind === 'stand' && Math.sign(q.at) === u)) ends.push({ h, u });
+      if (h.scene !== 'hotel' && h.w > 5.5)
+        for (const u of [-1, 1]) if (!h.signs.some(q => q.kind === 'stand' && Math.sign(q.at) === u)) ends.push({ h, u });
     const wall = (kind: PropKind, half: number, out: number, along: boolean, many = 1) => {
       if (!ends.length) return;
       const { h, u } = ends.splice(Math.floor(r() * ends.length), 1)[0],

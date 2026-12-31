@@ -51,12 +51,16 @@ export function park(
       make = (v: number, off: number, house: House | null): Halt | null => {
         const X = x + v,
           by = off - on.target;
-        if (X < least || X > FAR || v > last - (Math.abs(by) < 0.05 ? 0 : shiftLen(by, 5))) return null;
+        // место, чтобы потом вернуться в полосу до перекрёстка
+        const back = off - LANE[on.street.kind].outer;
+        if (X < least || X > FAR || v > last - (Math.abs(back) < 0.05 ? 0 : shiftLen(back, 5))) return null;
         let ramp = 0;
         // скорость там, где начнём прижиматься: уже тормозим
-        if (Math.abs(by) > 0.01) for (let i = 0; i < 3; i++) ramp = shiftLen(by, Math.min(speedAt(Math.max(0, X - ramp - 2)), Math.sqrt(2.9 * (ramp + 2))));
+        if (Math.abs(by) > 0.01)
+          for (let i = 0; i < 3; i++) ramp = shiftLen(by, Math.min(speedAt(Math.max(0, X - ramp - 2)), Math.sqrt(2.9 * (ramp + 2))));
         // за секунду до начала рука уже знает
-        if (X - ramp - 2 < speed * 1.3 || v - ramp - 2 < Math.max(0.5, on.settled)) return null;
+        if (Math.abs(by) > 0.01 && reach(X - ramp - 2) < 1.4) return null;
+        if (v - ramp - 2 < Math.max(0.5, on.settled)) return null;
         return { on, v, x: X, off, ramp, scene: house?.scene ?? 'street', house, block: side.b.key };
       },
       free = (m: Halt) => !cars.some(q => q > m.v - m.ramp * 0.75 - 2.5 && q < m.v + 13);

@@ -1,6 +1,6 @@
 // Ряды домов вокруг квартала. Порядок: угловые дома, потом каждая сторона слева направо, если смотреть с улицы.
 import type { BaseKind, Block, DistrictId, House, SceneId } from './schema';
-import { BASE_AFTER, BASE_STYLE, DISTRICT, SPECIAL, STYLE } from './tables';
+import { BASE_AFTER, BASE_STYLE, DARK, DISTRICT, SPECIAL, STYLE } from './tables';
 import { axisOf, ENDS, facadeOf, frame, INWARD, overlap, type Box } from './shape';
 import { clamp, type Rand } from './random';
 import { signsFor, type Texts } from './signs';
@@ -85,6 +85,8 @@ function crossing(b: Block, k: number, m: number) {
 /** Цепь домов: следующий зависит от соседа слева и от района. */
 class Chain {
   left: Look | null = null;
+  /** Метров фасада после последнего огонька. */
+  private dark = 0;
   constructor(
     private r: Rand,
     private district: DistrictId,
@@ -110,6 +112,7 @@ class Chain {
       fits = BASE_STYLE[style];
     delete bases.konbini;
     for (const q in bases) bases[q as BaseKind]! *= (after?.[q as BaseKind] ?? 1) * (fits?.[q as BaseKind] ?? 1);
+    if (this.district === 'lanes') for (const q of ['bar', 'shop'] as const) bases[q]! *= Math.max(1, (this.dark / DARK) ** 3);
     let base: BaseKind = r.weigh(bases) ?? 'blank',
       w = r.range(S.w[0], S.w[1]) * D.wide,
       h0 = S.h0;
@@ -125,7 +128,10 @@ class Chain {
       if (style === 'glass' || style === 'pencil') floors = Math.min(floors, 8);
     }
     const look: Look = {
-      style, base, h0, scene,
+      style,
+      base,
+      h0,
+      scene,
       floors: Math.max(2, Math.floor(floors)),
       roof: r.weigh(S.roof) ?? 'flat',
       tint: left && left.style === style ? clamp(left.tint + r.range(-0.3, 0.3), 0, 1) : r(),
@@ -135,12 +141,14 @@ class Chain {
       w: Math.min(maxW, w),
       d: r.range(S.d[0], S.d[1]),
     };
+    this.dark = base === 'bar' || base === 'shop' || scene ? 0 : this.dark + look.w;
     if (look.roof === 'pitched' && look.floors > 4) look.roof = 'antenna';
     return (this.left = look);
   }
   private scene(maxW: number, x: number, z: number): SceneId | null {
     if (!this.left) return null;
-    if (maxW > 12 && this.r.chance(SPECIAL.hotel.p * (this.district === 'lanes' ? 0.4 : 1)) && this.recent.special('hotel', x, z)) return 'hotel';
+    if (maxW > 12 && this.r.chance(SPECIAL.hotel.p * (this.district === 'lanes' ? 0.4 : 1)) && this.recent.special('hotel', x, z))
+      return 'hotel';
     if (maxW > 8.7 && this.r.chance(SPECIAL.konbini.p) && this.recent.special('konbini', x, z)) return 'konbini';
     return null;
   }
@@ -154,9 +162,23 @@ export function* buildHouses(b: Block, r: Rand, recent: Recent): Generator<void,
     add = (k: number, p: Box, l: Look) => {
       const h: House = {
         key: `${b.key}#${b.gen}:${all.length}`,
-        x: p.x, z: p.z, yaw: p.yaw, w: p.w, d: p.d,
-        floors: l.floors, h0: l.h0, hf: l.hf, style: l.style, base: l.base, roof: l.roof,
-        tint: l.tint, seed: Math.floor(r() * 1e6), lit: l.lit, stairs: l.stairs, signs: [], scene: l.scene,
+        x: p.x,
+        z: p.z,
+        yaw: p.yaw,
+        w: p.w,
+        d: p.d,
+        floors: l.floors,
+        h0: l.h0,
+        hf: l.hf,
+        style: l.style,
+        base: l.base,
+        roof: l.roof,
+        tint: l.tint,
+        seed: Math.floor(r() * 1e6),
+        lit: l.lit,
+        stairs: l.stairs,
+        signs: [],
+        scene: l.scene,
       };
       all.push(h);
       rows[k].houses.push(h);
@@ -165,7 +187,12 @@ export function* buildHouses(b: Block, r: Rand, recent: Recent): Generator<void,
     // у каждого конца стороны: место на оси, откуда свободно, и угловой дом
     from = [0, 1, 2, 3].map(() => [0, 0]),
     held: House[][] = [[], [], [], []];
-  for (const [c, m0] of [[0, 3], [0, 1], [2, 1], [2, 3]] as const) {
+  for (const [c, m0] of [
+    [0, 3],
+    [0, 1],
+    [2, 1],
+    [2, 3],
+  ] as const) {
     // угловой дом смотрит на улицу поважнее
     const flip = rank[b.streets[m0].kind] - rank[b.streets[c].kind] + r.range(-0.6, 0.6) > 0,
       k = flip ? m0 : c,

@@ -20,7 +20,7 @@ export const NEAR: Record<string, W<DistrictId>> = {
   plain: { neon: 1, lanes: 1, downtown: 1, plain: 1 },
 };
 /** Желаемая доля пути. */
-export const WANTED: W<DistrictId> = { neon: 0.31, lanes: 0.26, downtown: 0.27, plain: 0.16 };
+export const WANTED: W<DistrictId> = { neon: 0.23, lanes: 0.32, downtown: 0.28, plain: 0.17 };
 /** Радиус района, м: от и до. */
 export const REACH: Record<string, readonly [number, number]> = {
   neon: [260, 460],
@@ -61,6 +61,8 @@ export const WIRES: Record<string, W<StreetKind>> = {
   plain: { street: 0.45, lane: 0.9 },
 };
 
+/** Переулок тёмный, но дальше стольких метров без огонька не тянется: дом без вывески всё охотнее сменяется баром. */
+export const DARK = 10;
 export interface StyleRow {
   /** Ширина, глубина, этажи: от и до. */
   w: readonly [number, number];
@@ -74,12 +76,66 @@ export interface StyleRow {
   lit: readonly [number, number];
 }
 export const STYLE: Record<HouseStyle, StyleRow> = {
-  brick: { w: [8, 15], d: [10, 14], floors: [4, 7], h0: 4, hf: 3.2, roof: { tank: 5, flat: 3, antenna: 2 }, stairs: 0.65, lit: [0.18, 0.42] },
-  pencil: { w: [5, 8.5], d: [9, 13], floors: [5, 10], h0: 3.6, hf: 3.1, roof: { aircon: 4, billboard: 3, antenna: 2, tank: 1 }, stairs: 0, lit: [0.35, 0.75] },
-  glass: { w: [16, 26], d: [13, 17], floors: [12, 28], h0: 5, hf: 3.6, roof: { flat: 3, antenna: 4, aircon: 3 }, stairs: 0, lit: [0.05, 0.2] },
-  concrete: { w: [9, 17], d: [10, 14], floors: [4, 9], h0: 4, hf: 3.2, roof: { aircon: 4, billboard: 2, flat: 3, tank: 1 }, stairs: 0.15, lit: [0.12, 0.35] },
-  flats: { w: [8, 15], d: [9, 13], floors: [2, 6], h0: 3.2, hf: 2.9, roof: { flat: 3, antenna: 5, aircon: 2, pitched: 2 }, stairs: 0.08, lit: [0.15, 0.4] },
-  tile: { w: [6, 11], d: [9, 13], floors: [2, 5], h0: 3.4, hf: 3, roof: { flat: 3, antenna: 3, pitched: 3, aircon: 2 }, stairs: 0, lit: [0.12, 0.4] },
+  brick: {
+    w: [8, 15],
+    d: [10, 14],
+    floors: [4, 7],
+    h0: 4,
+    hf: 3.2,
+    roof: { tank: 5, flat: 3, antenna: 2 },
+    stairs: 0.65,
+    lit: [0.18, 0.42],
+  },
+  pencil: {
+    w: [5, 8.5],
+    d: [9, 13],
+    floors: [5, 10],
+    h0: 3.6,
+    hf: 3.1,
+    roof: { aircon: 4, billboard: 3, antenna: 2, tank: 1 },
+    stairs: 0,
+    lit: [0.35, 0.75],
+  },
+  glass: {
+    w: [16, 26],
+    d: [13, 17],
+    floors: [12, 28],
+    h0: 5,
+    hf: 3.6,
+    roof: { flat: 3, antenna: 4, aircon: 3 },
+    stairs: 0,
+    lit: [0.05, 0.2],
+  },
+  concrete: {
+    w: [9, 17],
+    d: [10, 14],
+    floors: [4, 9],
+    h0: 4,
+    hf: 3.2,
+    roof: { aircon: 4, billboard: 2, flat: 3, tank: 1 },
+    stairs: 0.15,
+    lit: [0.12, 0.35],
+  },
+  flats: {
+    w: [8, 15],
+    d: [9, 13],
+    floors: [2, 6],
+    h0: 3.2,
+    hf: 2.9,
+    roof: { flat: 3, antenna: 5, aircon: 2, pitched: 2 },
+    stairs: 0.08,
+    lit: [0.15, 0.4],
+  },
+  tile: {
+    w: [6, 11],
+    d: [9, 13],
+    floors: [2, 5],
+    h0: 3.4,
+    hf: 3,
+    roof: { flat: 3, antenna: 3, pitched: 3, aircon: 2 },
+    stairs: 0,
+    lit: [0.12, 0.4],
+  },
 };
 export interface DistrictRow {
   styles: W<HouseStyle>;
@@ -98,7 +154,18 @@ export interface DistrictRow {
   /** Множитель горящих окон. */
   lit: number;
   /** Мелочь на 100 м тротуара. */
-  props: { vending: number; bin: number; crates: number; bike: number; planter: number; phone: number; mailbox: number; hydrant: number; bench: number; cone: number };
+  props: {
+    vending: number;
+    bin: number;
+    crates: number;
+    bike: number;
+    planter: number;
+    phone: number;
+    mailbox: number;
+    hydrant: number;
+    bench: number;
+    cone: number;
+  };
   /** Доля полосы стоянки под машинами и люков с паром на 100 м дороги. */
   parked: number;
   steam: number;
@@ -123,10 +190,10 @@ export const DISTRICT: Record<string, DistrictRow> = {
     keep: 1.6,
     floors: [2, 4],
     wide: 0.95,
-    base: { house: 6, bar: 2.2, shop: 1.4, garage: 1.2, blank: 0.7, konbini: 0.25, lobby: 0.5 },
+    base: { house: 6, bar: 2.4, shop: 1.5, garage: 1.1, blank: 0.5, konbini: 0.25, lobby: 0.5 },
     alley: 0.22,
-    sign: { blade: 0.16, fascia: 0.5, stand: 0.22, lantern: 0.8, blink: 0.04 },
-    hues: [1, 2, 2, 5, 7],
+    sign: { blade: 0.8, fascia: 0.5, stand: 0.35, lantern: 0.9, blink: 0.03 },
+    hues: [1, 2, 2, 2, 5, 5, 7],
     lit: 0.65,
     props: { vending: 2.4, bin: 1, crates: 1.4, bike: 2.6, planter: 3.4, phone: 0.2, mailbox: 0.5, hydrant: 0.3, bench: 0.1, cone: 0.3 },
     parked: 0.14,
@@ -178,14 +245,14 @@ export const BASE_STYLE: Partial<Record<HouseStyle, W<BaseKind>>> = {
   brick: { house: 0.3 },
 };
 /** Особые дома: не ближе стольких метров друг к другу и как охотно ставить, когда можно. */
-export const SPECIAL = { hotel: { apart: 170, p: 0.4 }, konbini: { apart: 100, p: 0.35 } } as const;
+export const SPECIAL = { hotel: { apart: 125, p: 0.6 }, konbini: { apart: 90, p: 0.5 } } as const;
 
 /** Погода: переходы и длина, с. Дождь — самая частая ночь. */
 export const WEATHER: Record<WeatherId, { next: W<WeatherId>; sec: readonly [number, number]; rain: number; wet: number; haze: number }> = {
   clear: { next: { drizzle: 6, fog: 1 }, sec: [120, 240], rain: 0, wet: 0.12, haze: 0.25 },
   drizzle: { next: { rain: 7, wet: 2 }, sec: [100, 220], rain: 0.35, wet: 0.75, haze: 0.45 },
   rain: { next: { wet: 6, drizzle: 3 }, sec: [200, 420], rain: 0.85, wet: 1, haze: 0.6 },
-  wet: { next: { drizzle: 4, fog: 3, clear: 3 }, sec: [150, 300], rain: 0, wet: 0.85, haze: 0.35 },
+  wet: { next: { drizzle: 3, fog: 2.5, clear: 4.5 }, sec: [150, 300], rain: 0, wet: 0.85, haze: 0.35 },
   fog: { next: { wet: 2, clear: 3, drizzle: 3 }, sec: [120, 220], rain: 0, wet: 0.6, haze: 0.95 },
 };
 /** Скорость, м/с: спокойный ход по виду улицы, от и до. */

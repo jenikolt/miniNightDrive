@@ -10,6 +10,7 @@ const APART: Record<Kind, number> = { blade: 130, fascia: 130, roof: 320, stand:
 /** Память надписей по месту: одна и та же не попадается рядом. */
 export class Texts {
   private spots = new Map<string, number[]>();
+  private round = this.spots.entries();
   /** Одно случайное число на вывеску: с него начинаем перебор. Всё занято — берём ту, что дальше всех. −1 — подходящей нет. */
   pick(kind: Kind, base: BaseKind, d: DistrictId, r: number, x: number, z: number): number {
     const list = signFits(kind, base, d),
@@ -42,9 +43,15 @@ export class Texts {
     if (l) for (let i = 0; i < l.length; i += 2) q = Math.min(q, (l[i] - x) ** 2 + (l[i + 1] - z) ** 2);
     return Math.sqrt(q);
   }
-  /** Забыть то, что дальше памяти города. */
-  forget(x: number, z: number, far: number) {
-    for (const [k, l] of this.spots) {
+  /** Забыть то, что дальше памяти города: по count надписей за вызов, по кругу. */
+  forget(x: number, z: number, far: number, count: number) {
+    for (let i = 0; i < count; i++) {
+      const at = this.round.next();
+      if (at.done) {
+        this.round = this.spots.entries();
+        return;
+      }
+      const [k, l] = at.value;
       let n = 0;
       for (let i = 0; i < l.length; i += 2)
         if ((l[i] - x) ** 2 + (l[i + 1] - z) ** 2 < far * far) {
@@ -70,7 +77,13 @@ export function signsFor(h: House, district: DistrictId, r: Rand, texts: Texts, 
     const a = signSize(kind, text),
       H = Math.min(hh, w / a);
     h.signs.push({
-      kind, text, y: y + H / 2, w: H * a, h: H, at, hue,
+      kind,
+      text,
+      y: y + H / 2,
+      w: H * a,
+      h: H,
+      at,
+      hue,
       blink: h.scene || dice > S.blink ? 0 : kind === 'blade' && dice < S.blink * 0.3 ? 2 : 1,
     });
     return H;
@@ -78,7 +91,16 @@ export function signsFor(h: House, district: DistrictId, r: Rand, texts: Texts, 
   if (h.scene === 'hotel') {
     // узнаётся издали: высокая вертикаль и козырёк с тем же именем
     push('fascia', h.h0 - 0.95, 6, 0.8, 0, 2);
-    push('blade', h.h0 + 0.5, 1.6, Math.min(9, top - h.h0 - 0.8), h.w / 2 - 0.4, 1, undefined, h.signs.length ? signMate(h.signs[0].text) : -1);
+    push(
+      'blade',
+      h.h0 + 0.5,
+      1.6,
+      Math.min(9, top - h.h0 - 0.8),
+      h.w / 2 - 0.4,
+      1,
+      undefined,
+      h.signs.length ? signMate(h.signs[0].text) : -1,
+    );
     return 1;
   }
   if (h.scene === 'konbini') {
@@ -89,7 +111,10 @@ export function signsFor(h: House, district: DistrictId, r: Rand, texts: Texts, 
   const trade = h.base === 'shop' || h.base === 'bar',
     open = trade || h.base === 'lobby' || h.base === 'office';
   if (open && r.chance(S.fascia * (trade ? 1 : 0.45))) push('fascia', h.h0 - 0.95, h.w * r.range(0.6, 0.92), r.range(0.65, 0.95), 0);
-  if (h.base !== 'house' && h.floors >= 3 && r.chance(S.blade * (open ? 1 : 0.4))) {
+  // в переулке вывеска у двери маленькая и тёплая
+  if (district === 'lanes') {
+    if (trade && r.chance(S.blade)) mine = push('blade', h.h0 + 0.15, 0.7, r.range(1.1, 1.7), h.w / 2 - 0.35, r.pick([1, 2, 2, 5])) ? 1 : 0;
+  } else if (h.base !== 'house' && h.floors >= 3 && r.chance(S.blade * (open ? 1 : 0.4))) {
     const want = edge === 1 ? 1 : r.chance(0.7) ? 1 : -1,
       // столбик до крыши: внизу вывеска первого этажа, выше врачи, маджонг, танцы
       tiers = district === 'neon' ? r.int(2, 4) : h.style === 'pencil' ? r.int(1, 3) : 1;
@@ -103,11 +128,16 @@ export function signsFor(h: House, district: DistrictId, r: Rand, texts: Texts, 
       y += hh + 0.35;
     }
   }
-  if (h.roof === 'billboard' && !(h.floors >= 4 && h.w > 6.5 && r.chance(S.fascia) && push('roof', top + 0.9, Math.min(8, h.w - 1), 3, 0))) h.roof = 'aircon';
+  if (h.roof === 'billboard' && !(h.floors >= 4 && h.w > 6.5 && r.chance(S.fascia) && push('roof', top + 0.9, Math.min(8, h.w - 1), 3, 0)))
+    h.roof = 'aircon';
   if (trade && r.chance(S.stand)) push('stand', 0, 0.75, 1.1, (r.chance(0.5) ? 1 : -1) * Math.min(1.6, h.w / 2 - 0.8));
   if (h.base === 'bar' && r.chance(S.lantern)) {
     push('lantern', 1.85, 0.6, 0.65, -0.95, 1);
     if (r.chance(0.6)) push('lantern', 1.85, 0.6, 0.65, 0.95, 1);
   }
+  // бар и лавка в переулке без огня не бывают
+  if (district === 'lanes' && trade && !h.signs.length)
+    if (h.base === 'bar') push('lantern', 1.85, 0.6, 0.65, -0.95, 1);
+    else push('fascia', h.h0 - 0.95, h.w * 0.6, 0.65, 0, 2);
   return mine;
 }

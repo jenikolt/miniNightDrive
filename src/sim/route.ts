@@ -58,7 +58,8 @@ export class Route {
       wide = kind === 'avenue';
     let lane = l.inner;
     if (turn === 'right') lane = l.outer;
-    else if (turn === 'straight' && wide && st.kind === 'avenue') lane = Math.abs(a.target - l.inner) < Math.abs(a.target - l.outer) ? l.inner : l.outer;
+    else if (turn === 'straight' && wide && st.kind === 'avenue')
+      lane = Math.abs(a.target - l.inner) < Math.abs(a.target - l.outer) ? l.inner : l.outer;
     if (now >= 0) lane = a.target;
     // та же улица, но уже в нужной полосе: перестроение закончится раньше
     const from = new Along(a.street, a.dir, a.s0, lane),
@@ -68,7 +69,7 @@ export class Route {
       const off = wide && st.kind === 'avenue' ? lane : L.inner,
         // перестраиваемся прямо на перекрёстке: кривая длиннее
         more = Math.abs(off - lane) > 0.5 ? clamp(full - mouth - now - 0.6, 0, 7) : 0,
-        cross = straight(from, full - mouth - more, out(mouth + more * 0.6, off));
+        cross = straight(from, Math.max(full - mouth - more, now + 0.3), out(mouth + more * 0.6, off));
       cross.speed = Math.abs(off - lane) > 0.5 ? clamp(shiftSpeed(off - lane, cross.end), 2.5, 20) : 20;
       return { turn, cross, lane };
     }
@@ -118,7 +119,13 @@ export class Route {
       },
       w = wayOf(a),
       n = nodeOf(a);
-    return ([['straight', w], ['right', (w + 3) % 4], ['left', (w + 1) % 4]] as [Turn, number][])
+    return (
+      [
+        ['straight', w],
+        ['right', (w + 3) % 4],
+        ['left', (w + 1) % 4],
+      ] as [Turn, number][]
+    )
       .map(([t, way], i) => ({ t, k: far(this.city.from(n, way), way, 3) + i * 0.1 }))
       .sort((p, q) => p.k - q.k)
       .map(q => q.t);
@@ -131,7 +138,12 @@ export class Route {
     for (let i = 0; i < c.x.length; i += 4) {
       const s = Math.sin(c.yaw[i]),
         k = Math.cos(c.yaw[i]);
-      for (const [u, v] of [[0.8, 1.3], [0.8, -1.3], [-0.8, 1.3], [-0.8, -1.3]]) {
+      for (const [u, v] of [
+        [0.8, 1.3],
+        [0.8, -1.3],
+        [-0.8, 1.3],
+        [-0.8, -1.3],
+      ]) {
         const x = c.x[i] + k * u - s * v,
           z = c.z[i] - s * u - k * v,
           out = arms.map(st => {
@@ -173,7 +185,11 @@ export class Route {
       last = past[past.length - 1],
       calm = Math.max(0, turns.length - 1 - (last ? turns.lastIndexOf(last) : -1)),
       score: Partial<Record<Turn, number>> = {};
-    for (const [turn, way, base] of [['straight', w, 1.5], ['left', (w + 1) % 4, 0.62], ['right', (w + 3) % 4, 0.7]] as [Turn, number, number][]) {
+    for (const [turn, way, base] of [
+      ['straight', w, 1.5],
+      ['left', (w + 1) % 4, 0.62],
+      ['right', (w + 3) % 4, 0.7],
+    ] as [Turn, number, number][]) {
       const st = city.from(n, way);
       if (!st) continue;
       let k = base * Math.exp(1.1 * Math.cos(WAYS[way] - this.bearing));

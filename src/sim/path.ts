@@ -20,7 +20,8 @@ export const wheel = (k: number) => 14 * Math.atan(BODY.base * k);
 /** Быстрее руки не перехватят обод: в городе держим запас до 4.3 рад/с. */
 export const HAND = 3.75;
 /** Длина перестроения на by метров при скорости v: руль успевает, бок не тянет. */
-export const shiftLen = (by: number, v: number) => Math.max(Math.cbrt((14 * BODY.base * 60 * Math.abs(by) * v) / HAND), v * Math.sqrt((5.8 * Math.abs(by)) / 1.7), 9);
+export const shiftLen = (by: number, v: number) =>
+  Math.max(Math.cbrt((14 * BODY.base * 60 * Math.abs(by) * v) / HAND), v * Math.sqrt((5.8 * Math.abs(by)) / 1.7), 9);
 /** Наибольшая скорость на перестроении длиной len. */
 export const shiftSpeed = (by: number, len: number) =>
   Math.min((HAND * len ** 3) / (14 * BODY.base * 60 * Math.abs(by) + 1e-6), len * Math.sqrt(2.1 / (5.8 * Math.abs(by) + 1e-6)));
@@ -166,7 +167,14 @@ export function straight(a: Along, from: number, b: Along): Cross {
     dz = Math.sin(q.yaw) * q.k * L * L,
     poly = (p0: number, v0: number, a0: number, p1: number, v1: number, a1: number) => {
       const d = p1 - p0;
-      return [p0, v0, a0 / 2, 10 * d - 6 * v0 - 4 * v1 - 1.5 * a0 + 0.5 * a1, -15 * d + 8 * v0 + 7 * v1 + 1.5 * a0 - a1, 6 * d - 3 * v0 - 3 * v1 - 0.5 * a0 + 0.5 * a1];
+      return [
+        p0,
+        v0,
+        a0 / 2,
+        10 * d - 6 * v0 - 4 * v1 - 1.5 * a0 + 0.5 * a1,
+        -15 * d + 8 * v0 + 7 * v1 + 1.5 * a0 - a1,
+        6 * d - 3 * v0 - 3 * v1 - 0.5 * a0 + 0.5 * a1,
+      ];
     },
     X = poly(p.x, ax, cx, q.x, bx, dx),
     Z = poly(p.z, az, cz, q.z, bz, dz),
@@ -256,8 +264,18 @@ export function arc(a: Along, near: number, b: Along, peak: number, speed: numbe
         h = Math.max(0, hold);
       return back
         ? // груша: чуть вправо, петля влево, чуть вправо
-          [[w + 0.5, swing], [r + w, top], [h, top], [r + w, swing], [w + 0.5, b.dir * axisK(b, s)]]
-        : [[r, top], [h, top], [r, b.dir * axisK(b, s)]];
+          [
+            [w + 0.5, swing],
+            [r + w, top],
+            [h, top],
+            [r + w, swing],
+            [w + 0.5, b.dir * axisK(b, s)],
+          ]
+        : [
+            [r, top],
+            [h, top],
+            [r, b.dir * axisK(b, s)],
+          ];
     },
     run = (c?: Cross) => {
       a.at(start, p);

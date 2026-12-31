@@ -158,7 +158,7 @@ export class City implements CityView {
     todo.sort((p, q) => p.d - q.d || p.i - q.i || p.j - q.j);
     for (const t of todo) this.begin(t.i, t.j);
     this.specials = this.specials.filter(s => Math.hypot(s.x - x, s.z - z) < 1100);
-    if (this.tick % 900 === 0) this.texts.forget(x, z, 1300);
+    this.texts.forget(x, z, 1300, 40);
   }
   /** Одна порция работы. Счёт в порциях, а не во времени: город не зависит от скорости машины. */
   private work() {
@@ -258,11 +258,16 @@ export class City implements CityView {
       li = Math.hypot(1, bi.slope),
       lj = Math.hypot(1, bj.slope);
     n = {
-      key, i, j, level: 0,
+      key,
+      i,
+      j,
+      level: 0,
       x: i * CELL.w + bj.off,
       z: -(j * CELL.d + bi.off),
-      ix: 1 / li, iz: -bi.slope / li,
-      jx: bj.slope / lj, jz: -1 / lj,
+      ix: 1 / li,
+      iz: -bi.slope / li,
+      jx: bj.slope / lj,
+      jz: -1 / lj,
     };
     this.nodes.set(key, n);
     this.info.set(key, { i: bi, j: bj, used: 0 });
@@ -334,7 +339,12 @@ export class City implements CityView {
     best.blocks++;
     this.patchOf.set(key, best);
     if (this.only) return this.only;
-    for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) {
+    for (const [a, b] of [
+      [i - 1, j],
+      [i + 1, j],
+      [i, j - 1],
+      [i, j + 1],
+    ]) {
       const o = this.blocks.get(`${a},${b}`) ?? this.jobs.find(q => q.b.i === a && q.b.j === b)?.b;
       if (o && !NEAR[o.district][best.d]) return 'plain';
     }

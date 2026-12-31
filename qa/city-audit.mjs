@@ -157,7 +157,20 @@ export function auditBlock(b, stat = {}) {
         say(`вывеска ${q.kind} мимо дома`, q.y);
     }
   }
+  // перед остановкой вид открыт: у двери гостиницы пусто, столбы магазинчика у краёв фасада
+  const show = b.houses.filter(h => h.scene);
   for (const p of b.props) {
+    for (const h of show) {
+      if (['manhole', 'steam', 'car'].includes(p.kind)) continue;
+      const c = Math.cos(h.yaw),
+        n = Math.sin(h.yaw),
+        at = Math.abs(c * (p.x - h.x) - n * (p.z - h.z)),
+        out = n * (p.x - h.x) + c * (p.z - h.z) - h.d / 2;
+      if (out < -0.5 || out > 6) continue;
+      if (h.scene === 'hotel' && at < 3) say(`${p.kind} у двери гостиницы`, at);
+      if (h.scene === 'konbini' && at < h.w / 2 - 0.7 && ['lamp', 'pole', 'signal'].includes(p.kind))
+        say(`${p.kind} перед магазинчиком`, at);
+    }
     if (![p.x, p.z, p.yaw, p.v].every(Number.isFinite)) say('негодная мелочь', p.kind);
     for (let i = 0; i < P.length; i++)
       if (
@@ -176,6 +189,23 @@ export function auditBlock(b, stat = {}) {
     });
   }
   return bad;
+}
+/** Переулки: самый длинный кусок каждой улицы без единой вывески, м. */
+export function darkness(blocks) {
+  const at = new Map();
+  for (const b of blocks)
+    if (b.district === 'lanes')
+      for (const s of b.streets) {
+        const o = at.get(s) ?? { n: 0, l: [0, s.len] };
+        at.set(s, o);
+        o.n++;
+        for (const h of b.houses) {
+          if (!h.signs.length) continue;
+          const q = side(s, h.x + (Math.sin(h.yaw) * h.d) / 2, h.z + (Math.cos(h.yaw) * h.d) / 2);
+          if (!q.over && Math.abs(Math.abs(q.side) - s.road / 2 - s.walk) < 1.2) o.l.push(q.t * s.len);
+        }
+      }
+  return [...at.values()].filter(o => o.n === 2).map(({ l }) => Math.max(...l.sort((p, q) => p - q).map((v, i) => (i ? v - l[i - 1] : 0))));
 }
 /** Соседи видят одни и те же улицы и узлы; карты города сходятся с кварталами. */
 export function auditCity(city) {
