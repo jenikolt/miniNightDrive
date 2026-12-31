@@ -17,7 +17,7 @@ export interface UIRoot extends UI {
   answer(): void;
   /** Раз в кадр: кнопки и строка по состоянию машины. Меняет страницу, только если что-то изменилось. */
   sync(): void;
-  hooks: InputHooks & { out(): void };
+  hooks: InputHooks;
 }
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const LOAD = ['Греем мотор', 'Протираем стёкла', 'Зажигаем вывески', 'Мочим асфальт', 'Ставим кассету'],
@@ -125,13 +125,13 @@ export function createUI(ctx: Ctx): UIRoot {
       if (!ui.started) return;
       const now = performance.now(),
         c = ctx.car;
-      if (now - shownAt > SHOW * 1000 && c.mode !== 'parked' && !stack.length) body.classList.add('quiet');
+      if (now - shownAt > SHOW * 1000 && (c.mode !== 'parked' || ctx.env.outside > 0.5) && !stack.length) body.classList.add('quiet');
       const text =
         c.mode === 'stopping'
           ? 'Ищем, где встать'
           : c.mode === 'parked'
             ? now - answerAt < 5000
-              ? 'Стоим. Можно просто посидеть'
+              ? 'Стоим. Можно посидеть или выйти'
               : ''
             : c.wish
               ? WISH[c.wish] + (c.wish === c.next && c.nextIn < 400 ? ` через ${Math.max(10, Math.round(c.nextIn / 10) * 10)} м` : ', как только будет можно')
@@ -143,11 +143,14 @@ export function createUI(ctx: Ctx): UIRoot {
         $('answer').classList.toggle('on', !!text);
         lastText = text;
       }
-      const key = c.mode + c.wish;
+      const out = ctx.env.outside > 0.5,
+        key = c.mode + c.wish + out;
       if (key !== lastKey) {
         lastKey = key;
         const run = c.mode === 'drive' || c.mode === 'starting';
         $('bStop').textContent = run ? 'Остановиться' : c.mode === 'stopping' ? 'Ехать дальше' : 'Поехали';
+        $('bOut').hidden = c.mode !== 'parked';
+        $('bOut').textContent = out ? 'Сесть в машину' : 'Выйти';
         for (const b of document.querySelectorAll<HTMLElement>('[data-turn]')) b.setAttribute('aria-pressed', String(b.dataset.turn === c.wish));
       }
     },

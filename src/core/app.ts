@@ -195,7 +195,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     const gap = now - prev,
       still = car.view.mode === 'parked' && !active();
     idle = still ? idle + gap : 0;
-    const want = ui.panelOpen || !ui.started ? 41 : still && quality.mobile ? (idle > 60e3 ? 83 : 41) : half ? 33 : 15;
+    const want = ui.panelOpen || !ui.started ? 41 : still && quality.mobile ? (idle > 60e3 && env.outside < 0.5 ? 83 : 41) : half ? 33 : 15;
     if (gap < want - 2.5) return;
     prev = now;
     const a = performance.now(),

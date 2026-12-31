@@ -35,6 +35,10 @@ export class Rig {
     this.want.pitch = clamp(this.want.pitch + dy, -LOOK.down, LOOK.up);
     this.hold = 2.5;
   }
+  /** Осмотр игрока: им же поворачивается взгляд снаружи. */
+  get wanted(): Readonly<{ yaw: number; pitch: number }> {
+    return this.want;
+  }
   /** Мышь без нажатия: взгляд чуть тянется за указателем, −1..1. */
   lean = { x: 0, y: 0 };
   update(dt: number, t: number) {

@@ -8,6 +8,8 @@ export interface InputHooks {
   toggle(): void;
   /** Короткое касание: точка экрана. true — предмет взял его себе. */
   tap(x: number, y: number): boolean;
+  /** Выйти из машины или сесть обратно. */
+  out(): void;
   menu(): void;
   /** Любое касание: показать кнопки. */
   poke(): void;
@@ -85,7 +87,7 @@ export function bindInput(el: HTMLElement, rig: Rig, on: InputHooks) {
       e.preventDefault();
       (document.activeElement as HTMLElement)?.blur?.();
       on.toggle();
-    }
+    } else if (e.code === 'KeyE') on.out();
   });
   addEventListener('blur', () => {
     touches.clear();
