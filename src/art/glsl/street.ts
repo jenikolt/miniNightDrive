@@ -22,11 +22,17 @@ void main() {
     else if ( uKind.x > 2.5 && uKind.x < 3.5 ) alb = mix( alb, vec3( 0.045, 0.045, 0.055 ), smoothstep( 0.42, 0.6, n.g ) );
     else if ( uKind.x > 3.5 && uKind.x < 4.5 ) alb *= 0.6 + 0.9 * n2.b;
     else if ( uKind.x > 5.5 ) { vec2 b = vec2( atan( N.x, N.z ) * 0.35, vP.y * 0.11 ); float r = texture2D( tN, b * vec2( 2.0, 1.0 ) ).g, f = texture2D( tN, b * vec2( 9.0, 2.0 ) ).b; alb *= 0.35 + 1.1 * smoothstep( 0.32, 0.62, r * 0.55 + f * 0.45 ); }
+    else if ( uKind.x > 0.5 && uKind.x < 1.5 && q.y < 0.5 && d < ( LEVEL > 1 ? 80.0 : 16.0 ) ) { /* бетон стен: ряды блоков, часть светлее, потёки, у земли темнее; видно и на заплатах во всю стену */
+      float bx = q.x > q.z ? gP( vP ).y : gP( vP ).x; vec2 b = vec2( bx / 0.40, vP.y / 0.20 ); b.x += 0.5 * mod( floor( b.y ), 2.0 ); vec2 f = abs( fract( b ) - 0.5 );
+      alb *= mix( ( 0.80 + 0.40 * h21( floor( b ) ) ) * ( 1.0 - 0.40 * smoothstep( 0.44, 0.48, max( f.x + 0.02, f.y ) ) ), 0.95, clamp( fw * 3.5, 0.0, 1.0 ) );
+      vec4 s1 = texture2D( tN, vec2( bx * 0.29 + 0.02 * sin( vP.y * 0.6 ), vP.y * 0.013 ) ), s2 = texture2D( tN, vec2( bx, vP.y ) * 0.13 + 0.37 ); alb *= ( 0.72 + 0.56 * s1.b ) * ( 0.65 + 0.7 * s2.g ) * ( 1.0 + 0.22 * smoothstep( 0.58, 0.82, s1.g ) ) * ( 0.7 + 0.3 * smoothstep( 0.0, 1.4, vP.y ) );
+      alb = mix( alb, vec3( 0.10, 0.060, 0.035 ), smoothstep( 0.55, 0.85, s1.r ) * 0.3 ); }
     float wrap = uKind.x > 3.5 && uKind.x < 5.5 ? 0.6 : 0.25;
-    vec3 E = streetLight( vP, N, wrap ) + headlight( vP, N ) + aGLOW * 0.08 * ( 0.6 + 0.4 * N.y );
+    vec3 E = streetLight( vP, N, wrap ) + headlight( vP, N ) + aGLOW * 0.08 * ( 0.6 + 0.4 * N.y ); if ( uKind.x > 0.5 && uKind.x < 1.5 && q.y < 0.5 ) E += aGLOW * 0.07 + aHOR * 0.28; /* бетон у стены освещён тем же небом, что и сама стена */
     /* под одноцветным фонарём зелень теряет свой цвет, под белым остаётся зелёной */
     if ( uKind.x > 3.5 && uKind.x < 4.5 ) alb = leafTint( alb, E );
     c = alb * E * ( 1.0 - 0.3 * aWET );
+    if ( uKind.x > 0.5 && uKind.x < 1.5 && q.y < 0.5 ) c += streetHue( vP.xz + N.xz * 3.0, 0.5 ) * 0.05 * ( 0.4 + aWET ) * ( 0.35 + n.r ) * exp( -vP.y * 0.16 );
     /* блеск: огни улицы с той стороны, куда уходит отражённый луч */
     vec3 R = reflect( -V, N ); float NV = clamp( dot( N, V ), 0.0, 1.0 ), gl = clamp( uKind.y + aWET * 0.25 * smoothstep( 0.0, 0.6, N.y ), 0.0, 1.0 );
     vec3 S = streetHue( vP.xz + R.xz * 7.0, 1.0 ) * ( 0.10 + 0.5 * smoothstep( 0.50, 0.75, texture2D( tN, R.xy * 0.5 + R.zz * 0.31 + vP.xz * 0.01 ).r ) ) * exp( -vP.y * 0.05 ) + skyTone( vec3( R.x, abs( R.y ), R.z ) );

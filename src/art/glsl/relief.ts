@@ -48,6 +48,7 @@ vec3 room3( float id, vec2 o, vec3 r, float wide, float k, float px, float far, 
         in0 = q <= d.r; dl = d; gp = g;
       }
       if ( hit ) { if ( ! front ) { vec2 m = textureLod( tRoomD, cellUv( id, u ), 2.0 ).rg; back = max( smoothstep( 0.02, 0.05, d.r - d.g ), smoothstep( 0.005, 0.03, m.r - m.g ) ); } /* и вплотную к силуэту цвет чистый, из заднего слоя */ }
+      else { d = textureLod( tRoomD, cellUv( id, u ), 0.0 ).rg; back = smoothstep( 0.8, 1.2, 1.0 / w1 - 1.0 / ( d.r / K + wb ) ); } /* дошёл до стены мимо предмета, стоящего далеко от неё: без этого он виден дважды; полка у стены остаётся на ней */
     } else { /* издали: два приближения к глубине в точке */
       w = w1; for ( int i = 0; i < 2; i ++ ) w = clamp( textureLod( tRoomD, cellUv( id, A + B * w ), 1.0 ).r / K + wb, w1, ws ); u = A + B * w;
     }

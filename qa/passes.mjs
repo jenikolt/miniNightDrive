@@ -1,4 +1,4 @@
-// Цена проходов и материалов по таймеру самой видеокарты: от занятого процессора не зависит. node qa/passes.mjs [--d=park,neon]
+// Цена проходов и материалов по таймеру самой видеокарты: от занятого процессора не зависит. node qa/passes.mjs [--d=park,neon] [--quality=1 --size=390x844]
 import { chromium } from 'playwright-core';
 import { attach, slot } from '../tools/page.mjs';
 import { bundle } from '../tools/bundle.mjs';
@@ -6,10 +6,10 @@ const built = await bundle({ minify: true }), free = await slot(),
   b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--enable-webgl-draft-extensions'] });
 const a = Object.fromEntries(process.argv.slice(2).map(s => (m => [m[1], m[2] || '1'])(s.match(/^--([^=]+)=?(.*)$/))));
 try {
-  const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const p = await b.newPage({ viewport: (([width, height]) => ({ width, height }))((a.size ?? '1920x1080').split('x').map(Number)) });
   await attach(p, built);
   for (const d of (a.d ?? 'park,neon').split(',')) {
-    await p.goto(`http://qa.local/?qa&quality=3&seed=7&district=${d}&weather=rain&film=vhs`);
+    await p.goto(`http://qa.local/?qa&quality=${a.quality ?? 3}&seed=7&district=${d}&weather=rain&film=vhs`);
     await p.waitForFunction(() => document.body.dataset.ready, null, { timeout: 90000 });
     console.log(d, await p.evaluate(async () => {
       const P = __drive, R = P.ctx.renderer, gl = R.getContext(), x = gl.getExtension('EXT_disjoint_timer_query_webgl2'), px = new Uint8Array(4); P.skip(20); for (let i = 0; i < 30; i++) P.step(1 / 60, 1);

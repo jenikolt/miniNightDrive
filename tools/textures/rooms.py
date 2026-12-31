@@ -2,17 +2,25 @@
 # python tools/textures/rooms.py [--look=папка]. Разметка — rooms_table.py, сырая глубина — depth_raw.py.
 # Выход: shops, rooms (цвет), *_d (R — передний слой, G — задний слой, обратная глубина 0..1), *_b (цвет заднего слоя: что скрыто за предметами),
 # src/art/rooms.json (размеры комнат). Камера снимка стоит в начале координат и смотрит внутрь, стекло — на расстоянии glass от неё.
+import io
 import json
 import sys
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
 from PIL import Image
-from rooms_table import SRC, SHEETS, SHOPS, ROOMS, crop
+from rooms_table import SRC, SHEETS, SHOPS, ROOMS, THIN, NEAR, FLAT, crop
 
 OUT = Path('assets/textures')
 LOOK = next((a[7:] for a in sys.argv if a.startswith('--look=')), None)
 (OUT / 'hi').mkdir(exist_ok=True)
+READY = {}  # файлы пишутся разом в конце вместе с rooms.json: атлас и номера комнат меняются вместе
+
+
+def keep(im, path, **o):
+    b = io.BytesIO()
+    im.save(b, 'WEBP', method=6, **o)
+    READY[path] = b.getvalue()
 
 
 def shifts(a):
@@ -110,15 +118,19 @@ def cell(sheet, i, wall, vp, H, tx, close=None):
         s, a, c = fit(m, qbox, np.random.default_rng(5))
     q = a * m + c
     # возле стен, пола и потолка глубина берётся точно по комнате: прямые остаются прямыми
-    k = np.clip(((q - qbox) / qbox - .05) / .06, 0, 1)
+    k = np.clip(((q - qbox) / qbox - FLAT.get((sheet, i), .05)) / .06, 0, 1)
     q = qbox + (np.maximum(q, qbox) - qbox) * k * k * (3 - 2 * k)
     # размытый моделью край предмета — к ближней или дальней стороне, иначе между ними натянется плёнка
     a0, a1 = extent(q, 2, np.min), extent(q, 2, np.max)
     q = np.where(a1 > a0 * 1.12, np.where(q > (a0 + a1) / 2, a1, a0), q)
+    # нитки (ножки, канаты, листья) под углом рвутся в клочья: их место — на том, что за ними
+    n = THIN.get((sheet, i), 0)
+    op = extent(extent(q, n, np.min), n, np.max)
+    q = np.where(q > op * 1.05, op, q)
     near = 1 / np.quantile(q, .995)
     q = np.minimum(q, 1 / near)
     # стекло стоит перед почти всеми предметами; что ближе — прижато к нему
-    glass = .97 / np.quantile(q, .97)
+    glass = .97 / np.quantile(q, NEAR.get((sheet, i), .97))
     near = max(near, glass)
     q = np.minimum(q, 1 / near)
     # дыры считаем вполовину мельче: они видны узкими полосками
@@ -153,9 +165,9 @@ def atlas(name, table, tx, size):
             bak[y:y + H, x:x + W] = put(np.clip(back, 0, 255).astype(np.uint8), 3)
             dep[y:y + H, x:x + W, 0], dep[y:y + H, x:x + W, 1] = (np.round(put(v.astype(np.float32), 0) * 255) for v in (q, qb))
         d = OUT / 'hi' if full else OUT
-        Image.fromarray(col).save(d / f'{name}.webp', quality=82 if full else 76, method=6)
-        Image.fromarray(dep).save(d / f'{name}_d.webp', lossless=True, method=6)
-        Image.fromarray(bak).resize((W * 2, H * rows // 2), 1).save(d / f'{name}_b.webp', quality=70, method=6)
+        keep(Image.fromarray(col), d / f'{name}.webp', quality=82 if full else 76)
+        keep(Image.fromarray(dep), d / f'{name}_d.webp', lossless=True)
+        keep(Image.fromarray(bak).resize((W * 2, H * rows // 2), 1), d / f'{name}_b.webp', quality=70)
         if LOOK and full:
             Image.fromarray(np.vstack([np.dstack([dep[..., 0]] * 3), np.dstack([dep[..., 1]] * 3), bak])).resize((W * 2, H * rows * 3 // 2)).save(f'{LOOK}/{name}-look.png')
     return {k: {a: round(float(b), 4) for a, b in v[4].items()} for k, v in out.items()}
@@ -163,4 +175,6 @@ def atlas(name, table, tx, size):
 
 if __name__ == '__main__':
     info = {'shops': atlas('shops', SHOPS, .62, (512, 352)), 'rooms': atlas('rooms', ROOMS, .40, (320, 432))}
+    for f, b in READY.items():
+        f.write_bytes(b)
     Path('src/art/rooms.json').write_text('{\n' + ',\n'.join(f' "{k}": {{\n' + ',\n'.join(f'  "{n}": {json.dumps(r)}' for n, r in v.items()) + '\n }' for k, v in info.items()) + '\n}\n', encoding='utf8', newline='\n')

@@ -99,7 +99,19 @@ void main() {
         dc = hs.x < 0.5 ? vec3( 0.050, 0.090, 0.100 ) * ( 0.8 + 0.4 * h2.x ) : dc; alb = mix( alb, dc, dr ); alb *= 1.0 - 0.5 * dr * smoothstep( 0.03, 0.0, abs( abs( du ) - 0.40 ) ) * fine;
         float on = step( h2.z, 0.86 ), ld = length( vec2( du, v - 2.32 ) ); vec3 lc = hs.z < 0.6 ? vec3( 1.0, 0.86, 0.62 ) : COLD; E += lc * on * above * inside0 * 0.75 / ( 1.0 + ld * ld * 1.6 ); E += lc * on * above * inside0 * 3.6 * smoothstep( 0.10 + aa, 0.09, ld ) / max( max( alb.r, max( alb.g, alb.b ) ), 0.05 ) * 0.5;
       }
-      c = alb * E;
+      if ( side > 0.5 && d < ( LEVEL > 1 ? 90.0 : 20.0 ) ) { /* бок и тыл дома: заплаты штукатурки, потёки, труба с хомутами, короб, у земли обшарпано */
+        vec3 k = h23( vec2( seed * 0.29, side * 3.1 ) ); vec2 pq = vec2( u, yy ) * vec2( 0.42, 0.55 ) + k.xy * 9.0, pi2 = floor( pq ), pf = fract( pq ); vec3 ph = h23( pi2 + seed * 0.03 ); float pm = step( ph.x, 0.30 ) * step( 0.08 * ph.y, pf.x ) * step( pf.x, 0.45 + 0.5 * ph.z ) * step( 0.1 * ph.z, pf.y ) * step( pf.y, 0.5 + 0.45 * ph.y );
+        alb *= 1.0 + pm * ( ph.y > 0.5 ? 0.38 : -0.28 );
+        vec4 g1 = texture2D( tN, vec2( u * 0.29 + k.x + 0.02 * sin( yy * 0.6 ), yy * 0.013 ) ), g2 = texture2D( tN, vec2( u, yy ) * 0.61 + k.yz ); alb *= mix( 1.0, 0.50 + 0.95 * g1.b, 0.62 ) * ( 0.84 + 0.32 * g2.r ); alb *= 1.0 - 0.30 * smoothstep( 0.55, 0.85, g1.r ) + 0.22 * smoothstep( 0.60, 0.85, g1.g ) * ( 1.0 - st * 0.03 );
+        if ( vFl.w < 0.5 ) alb = mix( alb, vec3( 0.040, 0.038, 0.036 ), smoothstep( 1.5, 0.2, y + ( g2.g - 0.5 ) * 1.6 ) * 0.6 );
+        float px = W * ( 0.16 + 0.68 * k.y ), q = u - px, hw = 0.075; E *= 1.0 - 0.55 * smoothstep( 0.24, 0.04, abs( q - 0.05 ) ); /* тень трубы */
+        vec3 L = E * alb; float pip = smoothstep( hw + aa, hw - aa, abs( q ) ), cl = step( abs( fract( yy / 2.1 ) - 0.5 ), 0.025 ); float bulge = clamp( q / hw, -1.0, 1.0 );
+        vec3 pc = ( k.z > 0.5 ? vec3( 0.085, 0.090, 0.095 ) : vec3( 0.105, 0.060, 0.040 ) ) * ( 0.45 + 0.8 * ( 1.0 - bulge * bulge ) ) * ( 1.0 + cl ); L = mix( L, pc * E * 2.0 + streetHue( vP.xz + N.xz * 4.0, 1.0 ) * 0.10 * aWET * smoothstep( 0.55, 0.0, abs( bulge + 0.35 ) ), pip );
+        vec2 bq = vec2( u - W * fract( k.y + 0.37 ), y - 1.55 ); float bx = vFl.w < 0.5 ? smoothstep( aa, -aa, max( abs( bq.x ) - 0.32, abs( bq.y ) - 0.42 ) ) : 0.0; L = mix( L, vec3( 0.10, 0.105, 0.10 ) * E * ( 0.7 + 0.6 * smoothstep( -0.42, 0.42, bq.y ) ) * ( 1.0 - 0.6 * smoothstep( 0.03, 0.0, abs( abs( bq.x ) - 0.28 ) ) * fine ), bx );
+        /* мокрая стена ловит ближний фонарь */
+        L += streetHue( vP.xz + N.xz * 3.0, 0.5 ) * 0.06 * ( 0.4 + aWET ) * ( 0.35 + g1.b ) * exp( -y * 0.16 );
+        c = L;
+      } else c = alb * E;
       /* подсветка вершины каменного дома: тёплый свет снизу вверх по пилястрам */
       if ( st > 9.5 && hz.z > 0.45 && vFl.w > 0.5 ) c += alb * vec3( 1.0, 0.66, 0.34 ) * 0.85 * exp( -y * 0.32 ) * ( 0.5 + 0.5 * smoothstep( 0.1, 0.5, abs( wu ) - g.y * 0.35 ) );
       if ( gloss > 0.0 ) c += streetHue( vP.xz + N.xz * 5.0, 1.5 ) * gloss * 0.05 * ( 0.4 + aWET );

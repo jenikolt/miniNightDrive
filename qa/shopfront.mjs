@@ -1,5 +1,6 @@
 // Стенд витрин и фасадов: все лавки рядом, все стили домов рядом, проезд мимо витрины с измерением сдвига слоёв.
 // node qa/shopfront.mjs --sheet [--quality=3] [--w=4]           — 12 лавок и особые этажи, снимок спереди и сбоку
+// node qa/shopfront.mjs --sheet=office                         — семь комнат контор, погашенные окна, два магазинчика, глухая стена, роллета
 // node qa/shopfront.mjs --styles [--seed=0] [--lit=0.4]         — 11 стилей домов
 // node qa/shopfront.mjs --pass [--shop=2] [--quality=3]         — серия мимо одной витрины и сдвиг ближнего предмета против стены (строка 26)
 import path from 'node:path';
@@ -150,7 +151,10 @@ try {
       );
   if (a.sheet) {
     const w = +(a.w ?? 4.2),
-      list = [...Array.from({ length: 12 }, (_, i) => ({ kind: 0, seed: seedOf(i, +(a.from ?? 0)) })), { kind: 1, seed: 5 }, { kind: 2, seed: 11 }, { kind: 3, seed: 20 }, { kind: 7, seed: 9 }];
+      H2 = s => h23(s * 0.017, s * 0.0031 + 4),
+      off = (i, dark, from = 0) => { for (let s = from; s < 997; s++) { const h = H2(s), b = h23(s * 0.37, s * 0.11 + 1.7); if (Math.floor(h[0] * 6.99) === i && (h[1] < 0.42 || b[2] < 0.17) === dark) return s; } return 0; },
+      pick = f => { for (let s = 0; s < 997; s++) if (f(H2(s))) return s; return 0; },
+      list = a.sheet === 'office' ? [...Array.from({ length: 7 }, (_, i) => ({ kind: 3, seed: off(i, false, +(a.from ?? 0)) })), ...[1, 2, 5, 6].map(i => ({ kind: 3, seed: off(i, true) })), { kind: 1, seed: pick(h => h[0] < 0.5) }, { kind: 1, seed: pick(h => h[0] > 0.5) }, { kind: 8, seed: pick(h => h[2] > 0.5) }, { kind: 6, seed: 20 }, { kind: 6, seed: 41 }] : [...Array.from({ length: 12 }, (_, i) => ({ kind: 0, seed: seedOf(i, +(a.from ?? 0)) })), { kind: 1, seed: 5 }, { kind: 2, seed: 11 }, { kind: 3, seed: 20 }, { kind: 7, seed: 9 }];
     await row(list, w, 3.8);
     for (let i = 0; i < 4; i++) {
       const x = (i - 1.5) * 4 * (w + 0.4);
