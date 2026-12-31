@@ -45,8 +45,20 @@ export function createStop(ctx: Ctx, rig: Rig, ui: UIRoot) {
         if (Math.abs(u) < h.w / 2 + 0.7 && Math.abs(v) < h.d / 2 + 0.7) bad += 10;
         // вплотную к стене она съедает полкадра
         else if (Math.abs(u) < h.w / 2 + 1.7 && Math.abs(v) < h.d / 2 + 1.7) bad += 1.5;
-        // под козырьком и вывеской соседней лавки
-        else if (Math.abs(u) < h.w / 2 + 1 && v > 0 && v < h.d / 2 + 3.2) bad += 0.8;
+        // между камерой и машиной: чужой дом или козырёк с вывеской над его тротуаром
+        if (h === car.stop?.house) continue;
+        const du = dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw),
+          dv = dx * Math.sin(h.yaw) + dz * Math.cos(h.yaw);
+        let wall = false,
+          roof = false;
+        for (let k = 0; k < 0.8; k += 0.08) {
+          const a = Math.abs(u + du * k),
+            b = v + dv * k;
+          if (a < h.w / 2 && Math.abs(b) < h.d / 2) wall = true;
+          else if (a < h.w / 2 + 0.6 && b > 0 && b < h.d / 2 + 1.9) roof = true;
+        }
+        if (wall) bad += 8;
+        else if (roof) bad += 3;
       }
       for (const p of b.props) {
         const X = p.x - ex,
@@ -66,12 +78,13 @@ export function createStop(ctx: Ctx, rig: Rig, ui: UIRoot) {
       nz = Math.cos(h.yaw),
       door = new THREE.Vector3(h.x + (nx * h.d) / 2 - origin.x, 0, h.z + (nz * h.d) / 2 - origin.z),
       out: Shot[] = [];
-    for (const back of [13, 11, 15, 9])
+    // в узком переулке ближе, но шире угол
+    for (const back of [13, 11, 15, 9, 7.4, 6.2])
       for (const side of [5, -5, 8, -8, 2, -2]) {
         const eye = new THREE.Vector3(door.x + nx * back + nz * side, 1.55, door.z + nz * back - nx * side),
           at = door.clone().lerp(local(0, 0, 0), 0.4);
         at.y = 2.3;
-        out.push({ eye, at, fov: 50 });
+        out.push({ eye, at, fov: back < 9 ? 64 : 50 });
       }
     return out;
   }
