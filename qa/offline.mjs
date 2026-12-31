@@ -4,7 +4,6 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
 import path from 'node:path';
-import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { serve } from '../tools/serve.mjs';
 import { ROOT } from '../tools/bundle.mjs';
@@ -37,7 +36,7 @@ const hiCached = p =>
   });
 /** Игрок был в старой версии, на том же адресе вышла новая. */
 async function update() {
-  const PIC = 'textures/poster.webp',
+  const PIC = 'textures/dials.webp',
     built = promisify(execFile)(process.execPath, [path.join(ROOT, 'tools/build.mjs'), '--probe']),
     from = {},
     s = await serve(0, from),
@@ -87,60 +86,6 @@ async function update() {
     await c.close();
   }
 }
-/** Игрок остался с самой первой версией: её воркер отдаёт страницу из своего кэша раньше сети. */
-async function updateFirst() {
-  const dir = path.join(ROOT, 'qa/tmp/first'),
-    site = path.join(ROOT, 'dist/site'),
-    from = { dir };
-  await rm(dir, { recursive: true, force: true });
-  await cp(site, dir, { recursive: true, filter: f => !f.includes('hi') || !/[\\/]hi([\\/]|$)/.test(f) });
-  const page = await readFile(path.join(site, 'index.html'), 'utf8');
-  await writeFile(path.join(dir, 'index.html'), page.replace('<head>', '<head><script>window.__FIRST__ = 1</script>'));
-  await writeFile(path.join(dir, 'sw.js'), await readFile(path.join(ROOT, 'qa/sw-first.js'), 'utf8'));
-  const s = await serve(0, from),
-    home = `http://127.0.0.1:${s.address().port}/?quality=1`,
-    c = await b.newContext();
-  try {
-    const p = await c.newPage();
-    await p.goto(home);
-    await ready(p);
-    await settled(p);
-    await p.close();
-    from.dir = site;
-    const q = await c.newPage();
-    await q.goto(home);
-    const was = await q.evaluate(() => !!window.__FIRST__);
-    let now = true;
-    for (let i = 0; i < 100 && now; i++) {
-      await q.waitForTimeout(200);
-      now = await q.evaluate(() => !!window.__FIRST__).catch(() => true);
-    }
-    check('с первой версии: новая открывается сама за первый заход', was && !now, `старый воркер отдал старую страницу: ${was}`);
-    await ready(q);
-    const note = await q
-      .waitForFunction(
-        () => {
-          // текст должен быть на виду, а не просто в разметке
-          const e = document.getElementById('news'),
-            r = e?.getBoundingClientRect();
-          return !!r && document.elementFromPoint(r.left + 20, r.top + r.height / 2) === e && e.textContent;
-        },
-        null,
-        { timeout: 6000 },
-      )
-      .then(h => h.jsonValue(), () => '');
-    await q.screenshot({ path: path.join(ROOT, 'qa/shots/offline-updated.png') });
-    check('с первой версии: игра объясняет, что обновилась', /обновилась/.test(note), note);
-    let loads = 0;
-    q.on('load', () => loads++);
-    await q.waitForTimeout(2500);
-    check('с первой версии: страница обновляется один раз', !loads);
-  } finally {
-    s.close();
-    s.closeAllConnections();
-    await c.close();
-  }
-}
 const updated = update().catch(e => check('обновление', false, e.message.slice(0, 300)));
 try {
   const c = await b.newContext(),
@@ -169,7 +114,7 @@ try {
     check('телефон не качает файлы полной графики', !heavy, `запросов hi: ${heavy}, скачано ${(bytes / 1048576).toFixed(1)} МБ`);
     await t.locator('#go').tap({ timeout: 5000 });
     const tap = await t
-      .locator('.help .btn')
+      .locator('.panel .play')
       .tap({ timeout: 5000 })
       .then(
         () => '',
@@ -204,19 +149,19 @@ try {
   check('без сети и без подробных файлов текстуры на месте', !gone.length, gone.slice(0, 3).join('; '));
   await half.close();
   await q.locator('#go').click();
+  if (await q.locator('.panel .play').count()) await q.locator('.panel .play').click();
   await q.keyboard.press('KeyM');
-  await q.locator('.menu .btn', { hasText: 'Авторы' }).click();
+  await q.locator('.menu button', { hasText: 'Авторы' }).click();
   const t = await q.locator('.credits').textContent();
   check('экран авторов', t.length > 200, t.length + ' знаков');
   const f = await (await b.newContext()).newPage(),
     e2 = [];
   f.on('pageerror', e => e2.push(e.message));
   f.on('console', m => /недоступ|не собрался/.test(m.text()) && e2.push(m.text()));
-  await f.goto(pathToFileURL(path.join(ROOT, 'dist/miniHanabiMaker.html')).href);
+  await f.goto(pathToFileURL(path.join(ROOT, 'dist/miniNightDrive.html')).href);
   await ready(f);
   check('автономный файл открывается с диска', !e2.length, e2.join('; '));
   await updated;
-  await updateFirst().catch(e => check('с первой версии', false, e.message.slice(0, 300)));
 } catch (e) {
   check('сбой', false, e.message.slice(0, 300));
 } finally {

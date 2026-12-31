@@ -111,20 +111,22 @@ const LO = [-30, -20, -15, -20],
   HI = [78, 75, 55, 70];
 /** Большой палец: подушечка и средняя фаланга ложатся на предмет, поза недалеко от исходной. */
 function closeThumb(s: Skeleton, H: THREE.Matrix4, sdf: Sdf, pose: Pose, from: Pose, gap: number) {
-  const cost = () => {
-    s.finger(0, pose);
-    const a = boneGap(s, 0, 0, H, sdf),
-      b = boneGap(s, 0, 1, H, sdf),
-      c = boneGap(s, 0, 2, H, sdf);
+  // слагаемые только растут: вариант хуже найденного бросаем на полпути, ответ от этого не меняется
+  const cost = (top = Infinity) => {
     let e = 0;
-    for (const d of [a, b, c]) if (d < gap) e += ((gap - d) * 4000) ** 2;
-    e += ((c - gap) * 260) ** 2 + ((b - gap) * 120) ** 2;
     for (let i = 0; i < 4; i++) {
       e += ((pose[i] - from[i]) * 0.55) ** 2;
       const lo = LO[i] * DEG,
         hi = HI[i] * DEG;
       if (pose[i] < lo) e += ((lo - pose[i]) * 20) ** 2;
       if (pose[i] > hi) e += ((pose[i] - hi) * 20) ** 2;
+    }
+    if (e >= top) return e;
+    s.finger(0, pose);
+    for (let n = 2; n >= 0 && e < top; n--) {
+      const d = boneGap(s, 0, n, H, sdf);
+      if (d < gap) e += ((gap - d) * 4000) ** 2;
+      if (n) e += ((d - gap) * (n > 1 ? 260 : 120)) ** 2;
     }
     return e;
   };
@@ -134,7 +136,7 @@ function closeThumb(s: Skeleton, H: THREE.Matrix4, sdf: Sdf, pose: Pose, from: P
       const k = i >> 1,
         old = pose[k];
       pose[k] = old + (i & 1 ? -step : step);
-      const c = cost();
+      const c = cost(best);
       if (c < best) {
         best = c;
         i = -1;

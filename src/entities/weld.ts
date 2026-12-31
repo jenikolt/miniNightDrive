@@ -74,6 +74,7 @@ export function weld(root: THREE.Group, movers: THREE.Object3D[], keep: (m: THRE
     bins.set(m.material, b);
     dead.push(m);
   });
+  sides(root);
   const skeleton = new THREE.Skeleton([...index.keys()] as THREE.Bone[], inverse);
   for (const m of dead) {
     // сетка-узел остаётся костью, но сама не рисуется
@@ -94,4 +95,25 @@ export function weld(root: THREE.Group, movers: THREE.Object3D[], keep: (m: THRE
     m.name = 'cabin:' + mat.name;
     root.add(m);
   }
+}
+/** Боковые стёкла неподвижны и никогда не перекрывают друг друга: одна сетка. Лобовое отдельно, у него свой порядок. */
+function sides(root: THREE.Group) {
+  const l = pane(root, 'glassLeft'),
+    r = pane(root, 'glassRight');
+  if (!l || !r || l.material !== r.material) return;
+  const g = mergeGeometries([l, r].map(m => m.geometry.clone().applyMatrix4(new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(m.matrixWorld))));
+  if (!g) return;
+  const m = new THREE.Mesh(g, l.material);
+  m.name = 'cabin:glassSides';
+  m.renderOrder = l.renderOrder;
+  l.removeFromParent();
+  r.removeFromParent();
+  root.add(m);
+}
+function pane(root: THREE.Object3D, name: string) {
+  let out: THREE.Mesh | null = null;
+  root.getObjectByName(name)?.traverse(o => {
+    if ((o as THREE.Mesh).isMesh) out = o as THREE.Mesh;
+  });
+  return out as THREE.Mesh | null;
 }
