@@ -79,6 +79,8 @@ export class Rig {
     } else {
       // голова наклоняется против крена: горизонт спокойнее, чем кузов
       eye.position.set(CABIN.eye[0] + car.lateral * -0.006 * calm, CABIN.eye[1] + breath - car.heave * 0.35, CABIN.eye[2] - car.accel * 0.008 * calm);
+      // вертикальный экран узкий: отодвигаемся, чтобы кисти на ободе не резал край
+      eye.position.z += clamp((0.95 - eye.aspect) * 0.3, 0, 0.13);
       const y = now.yaw + now.turn + now.ax;
       eye.position.x += Math.sin(y) * 0.05;
       eye.position.z -= (1 - Math.cos(y)) * 0.05;

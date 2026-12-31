@@ -68,7 +68,7 @@ export class Stage {
     const aspect = innerWidth / innerHeight,
       base = Math.tan((this.fov * Math.PI) / 360),
       // узкому экрану больше высоты, но не до рыбьего глаза
-      half = aspect >= 1.2 ? base : Math.min((base * 1.2) / aspect, Math.max(base, Math.tan((39 * Math.PI) / 180)));
+      half = aspect >= 1.2 ? base : Math.min((base * 1.2) / aspect, Math.max(base, Math.tan((41 * Math.PI) / 180)));
     for (const c of [this.camera, this.eye]) {
       c.aspect = aspect;
       c.fov = (Math.atan(half) * 360) / Math.PI;
