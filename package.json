@@ -1,0 +1,29 @@
+{
+  "name": "mini-night-drive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ночная поездка: бесконечная дорога по ночному городу, 3D-миниатюра на three.js, PWA",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node tools/build.mjs",
+    "serve": "node tools/serve.mjs",
+    "shot": "node tools/shot.mjs",
+    "test": "node --test qa/*.test.mjs",
+    "qa": "node qa/play.mjs",
+    "cpu": "node qa/cpu.mjs",
+    "icons": "node tools/icons.mjs",
+    "deploy": "node tools/deploy.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/dela-gothic-one": "^6.0.1",
+    "@fontsource/m-plus-rounded-1c": "^6.0.1",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
+}
