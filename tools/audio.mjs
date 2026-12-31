@@ -20,10 +20,11 @@ const PACKS = {
     sr: 44100,
     kbps: 80,
   },
-  motor: { list: ['engLow', 'engMid', 'engHigh', 'cabin', 'wipeUp', 'wipeDown', 'bump', 'drip'], sr: 32000, kbps: 64 },
-  road: { list: ['tyreDry', 'tyreWet', 'rainRoof', 'rainDrops'], sr: 32000, kbps: 72 },
-  city: { list: ['hum', 'busy', 'voices', 'rainOut', 'neon'], sr: 32000, kbps: 64 },
+  motor: { list: ['engLow', 'engMid', 'engHigh', 'cabin', 'wipeUp', 'wipeDown', 'bump', 'drip'], sr: 24000, kbps: 64 },
+  road: { list: ['tyreDry', 'tyreWet', 'tyreFilm', 'tyreSpray', 'puddle', 'arch', 'rainRoof', 'rainDrops'], sr: 24000, kbps: 64 },
+  city: { list: ['hum', 'busy', 'voices', 'rainOut', 'neon'], sr: 24000, kbps: 56 },
   far: { list: ['pass', 'passWet', 'siren', 'train', 'horn', 'dog', 'doorFar', 'thunder', 'dishes', 'sliding'], sr: 24000, kbps: 32 },
+  place: { list: ['joint', 'under', 'lap', 'leaves'], sr: 16000, kbps: 40 },
 };
 /** Щелчок-метка в начале набора: по нему игра узнаёт, сколько тишины добавил кодек. */
 const MARK = 0.05,
@@ -135,6 +136,7 @@ writeFileSync(
 Где проверена лицензия:
 
 - **Freesound** — клипы взяты из датасета [FSD50K](https://zenodo.org/records/4060432): в его \`dev_clips_info_FSD50K.json\` и \`eval_clips_info_FSD50K.json\` у каждого клипа указана своя лицензия, у всех здешних — \`creativecommons.org/publicdomain/zero/1.0\`. Файлы скачаны с зеркала датасета на [Hugging Face](https://huggingface.co/datasets/Fhrozen/FSD50k).
+- **Собрание USC** — эффекты старых киностудий из архива школы кино Университета Южной Калифорнии, выложенные на archive.org; у каждого набора на его странице стоит CC0 1.0.
 - **Kenney** — License.txt (CC0) внутри архивов [Impact Sounds](https://kenney.nl/assets/impact-sounds), [RPG Audio](https://kenney.nl/assets/rpg-audio), [UI Audio](https://kenney.nl/assets/ui-audio).
 
 Что сделано со всеми: вырезка, подстройка высоты, фильтры, огибающая, сведение слоёв, выравнивание громкости, MP3. Точный рецепт каждого звука — \`tools/audio/recipes*.mjs\`.

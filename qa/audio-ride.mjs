@@ -33,7 +33,7 @@ await open(
             if (Math.round(t / dt) % 300 === 0) {
               const { car, env } = D.ctx,
                 m = Object.entries(env.mood).sort((x, y) => y[1] - x[1])[0][0];
-              state.push([Math.round(t), car.speed.toFixed(1), car.rpm.toFixed(2), car.mode, env.rain.toFixed(2), env.wet.toFixed(2), m]);
+              state.push([Math.round(t), car.speed.toFixed(1), car.rpm.toFixed(2), car.mode, env.rain.toFixed(2), env.wet.toFixed(2), m, ['river', 'park', 'bridge'].filter(k => env[k] > 0.5).join('+')]);
             }
           };
           tick(0);

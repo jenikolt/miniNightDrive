@@ -1,4 +1,4 @@
-// Дорога и погода: мотор, шины, дождь, дворники. Петли без заметных событий: их слушают час.
+// Дорога и погода: мотор, сухие шины, дождь, дворники; вода под колёсами — recipes-wet.mjs. Петли без заметных событий: их слушают час.
 import { bit, short, sum, thud } from './bricks.mjs';
 import { bell, cut, env, fade, flatten, hp, level, loop, loopFit, lp, norm, round } from './dsp.mjs';
 import { read } from './sources.mjs';
@@ -41,10 +41,6 @@ export const ROAD_BEDS = {
       const d = round(loop(level(read('drive2'), 0.4, 0.9), 0.5, 10, 2), x => bell(lp(hp(x, 70), 1500), 110, -5));
       return d;
     },
-  },
-  /** Мокрый асфальт: шипение воды под колёсами. */
-  tyreWet: {
-    make: () => round(loop(level(read('wetRoad1'), 0.4, 0.95), 0.3, 9, 2), x => bell(lp(hp(x, 420), 5200), 1300, -7, 0.6)),
   },
   /** Ровный дождь по крыше. Середина вынута: там живёт мелодия, и тихие места песен не тонут. */
   rainRoof: {

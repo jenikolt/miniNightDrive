@@ -79,6 +79,20 @@ const FS = {
   rainPaneB: [398741, 'dev', "Anthousai", "rain - outside window.wav"],
   thunder: [399326, 'dev', "Anthousai", "thunder - thunder roll 02.wav"],
   roll: [360297, 'dev', "ivolipa", "Thunder_in_the_distance.wav"],
+  waterA: [186746, 'dev', "rombart", "Splash-eau-goudron3.wav"],
+  waterB: [186747, 'dev', "rombart", "Splash-eau-goudron2.wav"],
+  waterC: [186748, 'dev', "rombart", "Splash-eau-goudron1.wav"],
+  rainPuddle: [202898, 'dev', "jongrubbs", "EXT_RainInPuddle.wav"],
+  slabs: [84909, 'eval', "cognito perceptu", "cars over segmented roadway.wav"],
+  woods: [328995, 'dev', "davenatale", "Rain in Discovery Park Seattle WA USA Nov 2015.ogg"],
+};
+/** Эффекты старых киностудий из собрания USC (CC0 на странице каждого набора): [набор на archive.org, файл]. */
+const USC = {
+  wetRoadA: ['GOLD_TAPE_13_13.1_Cars', 'G13.1-30-Car on Wet Road.wav'],
+  splosh: ['GOLD_TAPE_53_54_Water', 'G54-01-Water Splash and Splosh.wav'],
+  slosh: ['GOLD_TAPE_53_54_Water', 'G54-05-Varied Slosh.wav'],
+  pierLap: ['GOLD_TAPE_53_54_Water', 'G54-04-Pier Lap.wav'],
+  bathHeavy: ['Red_Library_Water_2', 'R27-12-Heavy Splashing in Water.wav'],
 };
 const KENNEY = {
   impact: ['impact-sounds', 'Impact Sounds'],
@@ -98,6 +112,11 @@ export function about(name) {
       page: `https://freesound.org/s/${id}/`,
     };
   }
+  if (USC[name]) {
+    const [set, f] = USC[name],
+      page = `https://archive.org/details/${set}`;
+    return { file: `usc/${name}.wav`, get: `https://archive.org/download/${set}/${encodeURIComponent(f)}`, title: f.slice(0, -4), author: 'собрание USC, ' + set.replaceAll('_', ' '), page };
+  }
   const [set, f] = name.split('/'),
     [dir, title] = KENNEY[set] ?? [];
   if (!dir) throw new Error(`нет такой записи: ${name}`);
@@ -112,7 +131,7 @@ export function read(name) {
   return cache.get(name);
 }
 export async function fetchAll() {
-  for (const n of Object.keys(FS)) {
+  for (const n of [...Object.keys(FS), ...Object.keys(USC)]) {
     const { file, get } = about(n),
       to = path.join(DIR, file);
     if (existsSync(to)) continue;

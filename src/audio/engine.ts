@@ -1,8 +1,8 @@
 // Тракт: шины, отзвук салона, предел громкости, одиночные звуки с лимитом, петли.
 import { clamp, rng } from '../core/anim';
 import type { Bank } from './bank';
-/** near — руки и салон; car — мотор и шины; roof — дождь по машине; city — улица за стеклом; free — мимо стекла: дверь, шаги, интерфейс. */
-export type Out = 'near' | 'car' | 'roof' | 'city' | 'free';
+/** near — руки и салон; car — мотор; road — шины и вода, через пол и немного через стёкла; air — вода и листва у самого окна; roof — дождь по машине; city — улица за стеклом; free — мимо стекла: дверь, шаги, интерфейс. */
+export type Out = 'near' | 'car' | 'road' | 'air' | 'roof' | 'city' | 'free';
 /** Одинаковых звуков одновременно — не больше. */
 const SAME = 3;
 /** Плавно вести параметр; повтор того же значения ничего не стоит. */
@@ -68,8 +68,8 @@ export class Engine {
   readonly tape: GainNode;
   readonly voices = new Set<Voice>();
   private live = new Map<string, number>();
-  private g: Record<'all' | 'music' | 'city' | 'glass' | 'near' | 'car' | 'roof' | 'radio' | 'rev', Glide>;
-  private f: Record<'glass' | 'near' | 'car' | 'radio', Glide>;
+  private g: Record<'all' | 'music' | 'city' | 'glass' | 'near' | 'car' | 'road' | 'air' | 'roof' | 'radio' | 'rev', Glide>;
+  private f: Record<'glass' | 'near' | 'car' | 'road' | 'air' | 'radio', Glide>;
   constructor(
     readonly ac: BaseAudioContext,
     private bank: Bank,
@@ -123,10 +123,28 @@ export class Engine {
       nearF = F(18000, nearG),
       carG = G(1, all),
       carF = F(18000, carG),
+      carLow = ac.createBiquadFilter(),
+      roadG = G(1, all, G(0.22, rev)),
+      roadF = F(6500, roadG),
+      airG = G(1, city),
+      airF = F(2400, airG),
       roofG = G(1, city),
       glassG = G(1, city),
       glassF = F(700, glassG);
-    this.out = { near: G(1, nearF), car: G(1, carF), roof: G(1, roofG), city: G(1, glassF), free: G(1, all) };
+    // низ отдан басу песни: мотор слышен рокотом выше 100 Гц
+    carLow.type = 'highpass';
+    carLow.Q.value = -3;
+    carLow.frequency.value = 95;
+    carLow.connect(carF);
+    this.out = {
+      near: G(1, nearF),
+      car: G(1, carLow),
+      road: G(1, roadF),
+      air: G(1, airF),
+      roof: G(1, roofG),
+      city: G(1, glassF),
+      free: G(1, all),
+    };
     this.tape = G(1, music);
     this.g = {
       all: new Glide(all.gain),
@@ -135,11 +153,20 @@ export class Engine {
       glass: new Glide(glassG.gain),
       near: new Glide(nearG.gain),
       car: new Glide(carG.gain),
+      road: new Glide(roadG.gain),
+      air: new Glide(airG.gain),
       roof: new Glide(roofG.gain),
       radio: new Glide(radioG.gain),
       rev: new Glide(radioRev.gain),
     };
-    this.f = { glass: new Glide(glassF.frequency), near: new Glide(nearF.frequency), car: new Glide(carF.frequency), radio: new Glide(radioF.frequency) };
+    this.f = {
+      glass: new Glide(glassF.frequency),
+      near: new Glide(nearF.frequency),
+      car: new Glide(carF.frequency),
+      road: new Glide(roadF.frequency),
+      air: new Glide(airF.frequency),
+      radio: new Glide(radioF.frequency),
+    };
     this.volume(0, 0, 0);
     this.place(0, 1, 0);
   }
@@ -163,6 +190,11 @@ export class Engine {
     g.near.to(1 - 0.8 * out, now, t);
     f.car.to(hz(18000, 1400), now, t);
     g.car.to(1 - 0.45 * out, now, t);
+    // шины: в салоне верх мягче, снаружи открыты
+    f.road.to(hz(6500, 15000), now, t);
+    g.road.to(1 - 0.25 * out, now, t);
+    f.air.to(hz(2400, 15000), now, t);
+    g.air.to(0.8 + 0.4 * out, now, t);
     g.roof.to((1 - 0.88 * out) * (1 - cover), now, t);
     f.radio.to(hz(18000, 420), now, t);
     g.radio.to(radio * (1 - 0.62 * out), now, 0.5);
@@ -249,6 +281,7 @@ export class Loop {
   private gain: Glide | null = null;
   private speed: Glide[] = [];
   private cut: Glide | null = null;
+  private ears: Glide[] = [];
   private base = 1;
   private off = 0;
   constructor(
@@ -263,7 +296,8 @@ export class Loop {
   get on() {
     return this.src.length > 0;
   }
-  set(level: number, tau: number, rate = 1, hz = 18000) {
+  /** tilt −1..1: широкая петля громче справа (+) или слева. */
+  set(level: number, tau: number, rate = 1, hz = 18000, tilt = 0) {
     const now = this.e.ac.currentTime;
     if (level < 0.004) {
       if (!this.on) return;
@@ -277,6 +311,10 @@ export class Loop {
     this.gain!.to(level * this.base, now, tau);
     for (const s of this.speed) s.to(rate, now, tau);
     this.cut?.to(hz, now, tau);
+    if (this.ears.length) {
+      this.ears[0].to(1 - tilt, now, tau);
+      this.ears[1].to(1 + tilt, now, tau);
+    }
   }
   private start(now: number, rate: number, hz: number) {
     const c = this.bank.one(this.name),
@@ -310,8 +348,12 @@ export class Loop {
       s.buffer = c.buf;
       s.loop = true;
       v.to(rate, now, 0);
-      if (merge) s.connect(merge, 0, c1);
-      else s.connect(into);
+      if (merge) {
+        const ear = ac.createGain();
+        s.connect(ear).connect(merge, 0, c1);
+        this.nodes.push(ear);
+        this.ears.push(new Glide(ear.gain));
+      } else s.connect(into);
       s.start(now, (at + c1 * c.buf.duration * 0.43) % c.buf.duration);
       this.src.push(s);
       this.speed.push(v);
@@ -324,7 +366,7 @@ export class Loop {
       s.disconnect();
     }
     for (const n of this.nodes) n.disconnect();
-    this.src.length = this.nodes.length = this.speed.length = 0;
+    this.src.length = this.nodes.length = this.speed.length = this.ears.length = 0;
     this.gain = this.cut = null;
     this.off = 0;
   }

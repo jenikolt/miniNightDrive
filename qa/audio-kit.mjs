@@ -32,7 +32,7 @@ export async function open(fn, { quality = 1, query = '', only = ['audio'] } = {
           fake = {
             speed: 0, accel: 0, rpm: 0.12, shifting: 0, wiper: 0, wipers: false, odo: 0, mode: 'drive', stop: null, brake: 0, ...car,
           },
-          e = { rain: 0, wet: 0, haze: 0, cover: 0, outside: 0, ...env, mood: { neon: 0, lanes: 0, downtown: 0, plain: 0, ...env?.mood } },
+          e = { rain: 0, wet: 0, haze: 0, cover: 0, outside: 0, river: 0, park: 0, bridge: 0, ...env, mood: { neon: 0, lanes: 0, downtown: 0, plain: 0, ...env?.mood } },
           ac = new OfflineAudioContext(2, Math.round(sec * 44100), 44100),
           s = Object.create(Object.getPrototypeOf(a));
         Object.assign(s, a, { ctx: { ...full, car: fake, env: e }, vol: { all: vol[0], music: vol[1], city: vol[2] }, ac: null, engine: null, player: null, radio: 1 });

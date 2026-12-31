@@ -5,13 +5,14 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { build } from 'esbuild';
 import { SR, hp, loud, peak } from '../tools/audio/dsp.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
   at = (...p) => path.join(ROOT, ...p),
   { mark, packs, clips } = JSON.parse(readFileSync(at('assets/audio/clips.json'), 'utf8')),
   LEVELS = JSON.parse(readFileSync(at('src/audio/levels.json'), 'utf8')),
   /** Петли: играют по кругу, у них проверяем шов, а не края. */
-  LOOPS = new Set(['engLow', 'engMid', 'engHigh', 'cabin', 'tyreDry', 'tyreWet', 'rainRoof', 'rainDrops', 'rainOut', 'hum', 'busy', 'voices', 'neon']),
+  LOOPS = new Set(['engLow', 'engMid', 'engHigh', 'cabin', 'tyreDry', 'tyreWet', 'tyreFilm', 'tyreSpray', 'under', 'leaves', 'rainRoof', 'rainDrops', 'rainOut', 'hum', 'busy', 'voices', 'neon']),
   /** Набор как есть, оба канала. */
   pcm = new Map(),
   load = pack => {
@@ -45,14 +46,14 @@ test('у каждого SoundName есть записи, у частых — н�
   for (const n of ['shiftOut', 'shiftIn', 'signalTick', 'signalTock', 'knob', 'cassetteOut', 'cassetteIn', 'wheelRub', 'cloth', 'glassWipe', 'tapRim', 'handbrakeUp', 'steps', 'click'])
     assert.ok(clips[n].takes.length >= 3, n);
 });
-test('вес: все наборы вместе до 3 МБ, один — до 600 КБ', () => {
+test('вес: все наборы вместе до 2,5 МБ, один — до 600 КБ', () => {
   let sum = 0;
   for (const p in packs) {
     const s = statSync(at('assets/audio', p + '.mp3')).size;
     sum += s;
     assert.ok(s < 600 * 1024, `${p}: ${s}`);
   }
-  assert.ok(sum < 3 * 1024 * 1024, String(sum));
+  assert.ok(sum < 2.5e6, String(sum));
 });
 test('нет тишины, перегруза и постоянной составляющей', () =>
   each((n, i) => {
@@ -128,4 +129,89 @@ test('у каждой записи есть источник и лицензия
   assert.match(md, /CC0 1\.0/);
   assert.ok(!/@/.test(md), 'в источниках не должно быть почты');
   assert.ok(existsSync(at('assets/audio/clips.json')));
+});
+
+// ——— вода под колёсами
+const out = await build({
+    stdin: { contents: `export * from './src/audio/puddles'; export { layers } from './src/audio/tyres'; export { createSim } from './src/sim'; export { streetAt } from './src/sim/curve';`, resolveDir: ROOT },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    logLevel: 'error',
+  }),
+  A = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64')),
+  /** Слой шин при громкостях levels.json, дБ; k — км/ч. */
+  tyres = (k, wet, rain) => {
+    const l = A.layers(k / 3.6, wet, rain),
+      e = (n, g) => 10 ** (LEVELS[n] / 10) * g * g;
+    return 10 * Math.log10(e('tyreDry', l.dry) + e('tyreFilm', l.film) + e('tyreWet', l.hiss) + e('tyreSpray', l.spray) + 1e-12);
+  },
+  /** Поездка: где и как плеснуло. */
+  ride = (seed, sec, wet) => {
+    const sim = A.createSim({ seed }),
+      p = new A.Puddles(seed),
+      hits = [];
+    let t = 0;
+    for (let i = 0; i < sec * 60; i++) {
+      sim.step();
+      if (i % 2) continue;
+      const h = p.step(1 / 30, sim.car, wet, sim.city);
+      if (sim.car.speed >= 2.5) t += 1 / 30;
+      if (h) hits.push({ ...h, t, x: +sim.car.x.toFixed(1), z: +sim.car.z.toFixed(1) });
+    }
+    return hits;
+  };
+test('шины: мокро на 45 км/ч громче сухого не меньше чем на 10 дБ, растёт со скоростью и водой, стоя молчит', () => {
+  const wet = tyres(45, 1, 0.85),
+    dry = tyres(45, 0.12, 0);
+  assert.ok(wet >= -27.7, `мокро ${wet.toFixed(1)}`); // −2,3 дБ снимет заводская общая громкость
+  assert.ok(wet - dry >= 10, `мокро ${wet.toFixed(1)}, сухо ${dry.toFixed(1)}`);
+  assert.ok(tyres(0, 1, 1) < -80);
+  for (let k = 5; k <= 60; k += 5) assert.ok(tyres(k, 1, 0.85) > tyres(k - 5, 1, 0.85), `${k} км/ч`);
+  for (let w = 0.2; w <= 1; w += 0.1) assert.ok(tyres(45, w, 0.5) >= tyres(45, w - 0.1, 0.5) - 0.01, `мокрость ${w}`);
+  assert.ok(tyres(60, 1, 1) < -23.5, 'быстрая езда не громче песни');
+});
+test('шины: морось, дождь и мокро после дождя — разный состав слоёв', () => {
+  const drizzle = A.layers(12.5, 0.75, 0.35),
+    rain = A.layers(12.5, 1, 0.85),
+    after = A.layers(12.5, 0.85, 0);
+  assert.ok(drizzle.film / drizzle.hiss > 1.5 && rain.film / rain.hiss < 0.8, 'в мороси главная плёнка, в дождь шипение');
+  assert.ok(rain.spray > 4 * after.spray && after.hiss > 1.2 * drizzle.hiss, 'после дождя шипение без брызг');
+  assert.equal(A.layers(12.5, 0.12, 0).hiss, 0);
+});
+test('лужи: на сухом нет, на мокром раз в 8–40 с, все стороны и разная сила', () => {
+  assert.equal(ride(3, 400, 0.12).length, 0);
+  assert.equal(ride(3, 200, A.DRY - 0.01).length, 0);
+  for (const seed of [1, 5]) {
+    const h = ride(seed, 600, 1),
+      gaps = h.map((x, i) => x.t - (h[i - 1]?.t ?? 0)),
+      f = h.map(x => x.force);
+    assert.ok(gaps.every(g => g > 7.9 && g < 45), `зерно ${seed}: ${gaps.map(g => g.toFixed(0)).join(' ')}`);
+    assert.ok(new Set(h.map(x => x.side)).size === 3 && Math.max(...f) > 1.8 * Math.min(...f));
+  }
+});
+test('лужи: то же зерно — те же места; второй проезд той же улицы плещет там же и так же', () => {
+  assert.deepEqual(ride(7, 300, 1), ride(7, 300, 1));
+  const { city } = A.createSim({ seed: 7 });
+  let checked = 0;
+  for (const s of [...city.streets.values()].slice(0, 40)) {
+    const pass = dir => {
+        const p = new A.Puddles(7),
+          at = { x: 0, z: 0, tx: 0, tz: 0 },
+          hits = [];
+        // восемнадцать секунд пути до улицы: пауза между лужами прошла
+        for (let i = 0; i < 540; i++) p.step(1 / 30, { x: 1e6, z: 1e6, yaw: 0, speed: 12 }, 1, city);
+        for (let m = 1; m < s.len - 1; m += 0.4) {
+          A.streetAt(s, dir > 0 ? m / s.len : 1 - m / s.len, 1.5 * dir, at);
+          const h = p.step(1 / 30, { x: at.x, z: at.z, yaw: Math.atan2(-at.tx * dir, -at.tz * dir), speed: 12 }, 1, { streets: new Map([[s.key, s]]) });
+          if (h) hits.push([m.toFixed(1), h.side, h.force]);
+        }
+        return hits;
+      },
+      a = pass(1);
+    assert.deepEqual(a, pass(1), s.key);
+    assert.equal(a.length, 1, `${s.key}: ${a.length}`);
+    checked++;
+  }
+  assert.ok(checked > 20);
 });

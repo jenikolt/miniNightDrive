@@ -5,6 +5,7 @@
 Где проверена лицензия:
 
 - **Freesound** — клипы взяты из датасета [FSD50K](https://zenodo.org/records/4060432): в его `dev_clips_info_FSD50K.json` и `eval_clips_info_FSD50K.json` у каждого клипа указана своя лицензия, у всех здешних — `creativecommons.org/publicdomain/zero/1.0`. Файлы скачаны с зеркала датасета на [Hugging Face](https://huggingface.co/datasets/Fhrozen/FSD50k).
+- **Собрание USC** — эффекты старых киностудий из архива школы кино Университета Южной Калифорнии, выложенные на archive.org; у каждого набора на его странице стоит CC0 1.0.
 - **Kenney** — License.txt (CC0) внутри архивов [Impact Sounds](https://kenney.nl/assets/impact-sounds), [RPG Audio](https://kenney.nl/assets/rpg-audio), [UI Audio](https://kenney.nl/assets/ui-audio).
 
 Что сделано со всеми: вырезка, подстройка высоты, фильтры, огибающая, сведение слоёв, выравнивание громкости, MP3. Точный рецепт каждого звука — `tools/audio/recipes*.mjs`.
@@ -46,7 +47,11 @@
 | `bump` | стык дороги | [impactSoft_heavy_000](https://kenney.nl/assets/impact-sounds), [Car Door Opening and Closing](https://freesound.org/s/170575/), [impactSoft_heavy_001](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_002](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_003](https://kenney.nl/assets/impact-sounds) |
 | `drip` | капля по крыше | [Rain from Inside a Car](https://freesound.org/s/369492/) |
 | `tyreDry` | шины по сухому, петля | [Driving.WAV](https://freesound.org/s/369245/) |
-| `tyreWet` | шины по мокрому, петля | [Cars driving on a wet road (3).MP3](https://freesound.org/s/396488/) |
+| `tyreWet` | мокрое шипение шин, петля | [Cars driving on a wet road (3).MP3](https://freesound.org/s/396488/), [Cars driving on a wet road (2).MP3](https://freesound.org/s/396489/), [G54-05-Varied Slosh](https://archive.org/details/GOLD_TAPE_53_54_Water) |
+| `tyreFilm` | тонкая плёнка воды под шинами, петля | [G54-01-Water Splash and Splosh](https://archive.org/details/GOLD_TAPE_53_54_Water), [EXT_RainInPuddle.wav](https://freesound.org/s/202898/), [Cars driving on a wet road (2).MP3](https://freesound.org/s/396489/) |
+| `tyreSpray` | брызги в арках, петля | [G13.1-30-Car on Wet Road](https://archive.org/details/GOLD_TAPE_13_13.1_Cars), [G54-05-Varied Slosh](https://archive.org/details/GOLD_TAPE_53_54_Water), [R27-12-Heavy Splashing in Water](https://archive.org/details/Red_Library_Water_2) |
+| `puddle` | въезд в лужу | [R27-12-Heavy Splashing in Water](https://archive.org/details/Red_Library_Water_2), [Splash-eau-goudron3.wav](https://freesound.org/s/186746/), [Splash-eau-goudron2.wav](https://freesound.org/s/186747/), [G54-01-Water Splash and Splosh](https://archive.org/details/GOLD_TAPE_53_54_Water), [Splash-eau-goudron1.wav](https://freesound.org/s/186748/), [G13.1-30-Car on Wet Road](https://archive.org/details/GOLD_TAPE_13_13.1_Cars) |
+| `arch` | вода бьёт по днищу | [R27-12-Heavy Splashing in Water](https://archive.org/details/Red_Library_Water_2), [impactSoft_heavy_000](https://kenney.nl/assets/impact-sounds), [G54-01-Water Splash and Splosh](https://archive.org/details/GOLD_TAPE_53_54_Water), [impactSoft_heavy_001](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_002](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_003](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_004](https://kenney.nl/assets/impact-sounds) |
 | `rainRoof` | дождь по крыше, петля | [Rain.wav](https://freesound.org/s/420469/) |
 | `rainDrops` | капли рядом, петля | [Rain from Inside a Car](https://freesound.org/s/369492/) |
 | `hum` | ночной город, петля | [120307_ManhattanWide01.wav](https://freesound.org/s/212146/) |
@@ -64,6 +69,10 @@
 | `thunder` | дальний гром | [thunder - thunder roll 02.wav](https://freesound.org/s/399326/), [Thunder_in_the_distance.wav](https://freesound.org/s/360297/) |
 | `dishes` | посуда в закусочной | [Asian Restaurant. wav](https://freesound.org/s/414297/) |
 | `sliding` | двери магазинчика | [0101 DVW500_int_idle.wav](https://freesound.org/s/91986/), [impactSoft_heavy_001](https://kenney.nl/assets/impact-sounds), [switch33](https://kenney.nl/assets/ui-audio) |
+| `joint` | стык плит моста | [cars over segmented roadway.wav](https://freesound.org/s/84909/), [impactSoft_heavy_000](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_001](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_002](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_003](https://kenney.nl/assets/impact-sounds), [impactSoft_heavy_004](https://kenney.nl/assets/impact-sounds) |
+| `under` | вода под мостом, петля | [G54-04-Pier Lap](https://archive.org/details/GOLD_TAPE_53_54_Water), [G54-05-Varied Slosh](https://archive.org/details/GOLD_TAPE_53_54_Water) |
+| `lap` | волна у набережной | [G54-04-Pier Lap](https://archive.org/details/GOLD_TAPE_53_54_Water) |
+| `leaves` | дождь в листве, петля | [Rain in Discovery Park Seattle WA USA Nov 2015.ogg](https://freesound.org/s/328995/) |
 
 ## Записи
 
@@ -71,6 +80,7 @@
 |---|---|
 | Наборы Kenney: 24 файлов, перечислены выше | Kenney |
 | [Dog barking in the street (Chile)](https://freesound.org/s/411664/) | felix.blume |
+| [R27-12-Heavy Splashing in Water](https://archive.org/details/Red_Library_Water_2) | собрание USC, Red Library Water 2 |
 | [blinkr1.wav](https://freesound.org/s/377286/) | 13GPanska_Sekera_Krystof |
 | [Hand Brake](https://freesound.org/s/126043/) | mhtaylor67 |
 | [Handbrake On.wav](https://freesound.org/s/200974/) | NHumphrey |
@@ -101,14 +111,19 @@
 | [Vorbeifahrendes Auto links nach rechts](https://freesound.org/s/371201/) | jonasschoen |
 | [Vorbeifahrendes Auto von rechts nach links](https://freesound.org/s/371200/) | jonasschoen |
 | [Car drives by](https://freesound.org/s/258002/) | DallasBass |
+| [G54-04-Pier Lap](https://archive.org/details/GOLD_TAPE_53_54_Water) | собрание USC, GOLD TAPE 53 54 Water |
 | [Rain from Inside a Car](https://freesound.org/s/369492/) | blewis20 |
 | [rain - outside window.wav](https://freesound.org/s/398741/) | Anthousai |
+| [EXT_RainInPuddle.wav](https://freesound.org/s/202898/) | jongrubbs |
 | [Rain.wav](https://freesound.org/s/420469/) | glitterglass |
 | [Car Acceleration Inside Car.wav](https://freesound.org/s/152661/) | alexftw123 |
 | [Thunder_in_the_distance.wav](https://freesound.org/s/360297/) | ivolipa |
 | [Car_Starting_GearShift.wav](https://freesound.org/s/344574/) | kmyers1316 |
 | [Car_BackingUp_Gear_Shifting .wav](https://freesound.org/s/344567/) | kmyers1316 |
 | [Leather.wav](https://freesound.org/s/127555/) | romulofs |
+| [cars over segmented roadway.wav](https://freesound.org/s/84909/) | cognito perceptu |
+| [G54-05-Varied Slosh](https://archive.org/details/GOLD_TAPE_53_54_Water) | собрание USC, GOLD TAPE 53 54 Water |
+| [G54-01-Water Splash and Splosh](https://archive.org/details/GOLD_TAPE_53_54_Water) | собрание USC, GOLD TAPE 53 54 Water |
 | [Analog Stopwatch Winding](https://freesound.org/s/353108/) | Kinoton |
 | [Polaroid Taking Picture](https://freesound.org/s/345906/) | satanicupsman |
 | [thunder - thunder roll 02.wav](https://freesound.org/s/399326/) | Anthousai |
@@ -117,7 +132,12 @@
 | [Train passing on the bridge overhead.MP3](https://freesound.org/s/396983/) | macdaddyno1 |
 | [carstart.wav](https://freesound.org/s/123022/) | j1987 |
 | [city_street_distant_siren.wav](https://freesound.org/s/93110/) | Tgruber |
+| [Splash-eau-goudron3.wav](https://freesound.org/s/186746/) | rombart |
+| [Splash-eau-goudron2.wav](https://freesound.org/s/186747/) | rombart |
+| [Splash-eau-goudron1.wav](https://freesound.org/s/186748/) | rombart |
 | [Cars driving on a wet road (3).MP3](https://freesound.org/s/396488/) | macdaddyno1 |
 | [Cars driving on a wet road (2).MP3](https://freesound.org/s/396489/) | macdaddyno1 |
+| [G13.1-30-Car on Wet Road](https://archive.org/details/GOLD_TAPE_13_13.1_Cars) | собрание USC, GOLD TAPE 13 13.1 Cars |
 | [walking on wet road.wav](https://freesound.org/s/404472/) | Ethanred1 |
 | [Car Windshield Wipers](https://freesound.org/s/349188/) | weaveofk |
+| [Rain in Discovery Park Seattle WA USA Nov 2015.ogg](https://freesound.org/s/328995/) | davenatale |

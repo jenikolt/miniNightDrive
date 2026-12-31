@@ -27,20 +27,24 @@ await open(async p => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
       document.dispatchEvent(new Event('visibilitychange'));
     };
+    // компьютер бывает занят: ждём нужного состояния до трёх секунд
+    const till = async w => {
+      for (let i = 0; i < 60 && a.ac.state !== w; i++) await nap(50);
+    };
     hide(true);
-    await nap(300);
+    await till('suspended');
     out.hidden = a.ac.state;
     out.beatHidden = a.beat().playing;
     hide(false);
-    await nap(300);
+    await till('running');
     out.back = a.ac.state;
     // без звука: контекст спит, громкость вернули — проснулся
     a.setVolume('all', 0);
     for (let i = 0; i < 40; i++) a.update(1 / 30);
-    await nap(200);
+    await till('suspended');
     out.mute = a.ac.state;
     a.setVolume('all', 0.8);
-    await nap(200);
+    await till('running');
     out.loud = a.ac.state;
     // сбой загрузки: игра живёт, набор пробуют снова
     const B = a.bank.constructor,

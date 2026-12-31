@@ -1,4 +1,4 @@
-// Звук игры: включение по касанию, громкости, руки в салоне, музыка из магнитолы. Мотор и дорога — car.ts, погода и город — city.ts.
+// Звук игры: включение по касанию, громкости, руки в салоне, музыка из магнитолы. Мотор — car.ts, шины и лужи — tyres.ts, погода и город — city.ts.
 import { clamp, damp } from '../core/anim';
 import { CABIN } from '../core/layout';
 import type { AudioApi, Beat, Bus, Ctx, SoundName, TapeId } from '../core/types';
@@ -70,7 +70,7 @@ export class Sound implements AudioApi {
   /** Подключить контекст; для проверки — офлайновый. */
   attach(ac: BaseAudioContext) {
     const e = (this.engine = new Engine(ac, this.bank, this.ctx.quality.mobile ? 12 : 20));
-    this.car = new CarSound(e, this.bank);
+    this.car = new CarSound(e, this.bank, this.ctx.sim?.seed ?? 1);
     this.city = new CitySound(e, this.bank);
     e.volume(this.vol.all, this.vol.music, this.vol.city);
   }
@@ -144,11 +144,11 @@ export class Sound implements AudioApi {
     if (!this.awake) return;
     // проигрыватель объявляет песню, когда у него спрашивают место: не ждём, пока спросит кто-то ещё
     this.player?.beat();
-    const { car, env } = this.ctx;
+    const { car, env, sim } = this.ctx;
     // стоим — музыка отступает, слышнее дождь
     this.radio = damp(this.radio, car.mode === 'parked' ? 0.66 : 1, 0.8, dt);
     e.place(clamp(env.outside, 0, 1), this.radio, clamp(env.cover, 0, 1));
-    this.car!.update(dt, car, env);
-    this.city!.update(dt, car, env);
+    this.car!.update(dt, car, env, sim?.city ?? null);
+    this.city!.update(dt, car, env, sim?.city ?? null);
   }
 }

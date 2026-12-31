@@ -17,6 +17,15 @@ export const SCENES = {
   'сухо-окраина': { car: { speed: 9.5, rpm: 0.48 }, env: { mood: only('lanes') } },
   'сухо-набережная': { car: { speed: 16, rpm: 0.6 }, env: { mood: only('plain') } },
   'под-мостом': { car: { speed: 11, rpm: 0.55 }, env: { rain: 0.8, wet: 0.7, cover: 1, mood: only('plain') } },
+  'сухо-45': { car: { speed: 12.5, rpm: 0.55 }, env: { wet: 0.12, mood: only('neon') } },
+  'морось-45': { car: { speed: 12.5, rpm: 0.55, wipers: true }, env: { rain: 0.35, wet: 0.75, mood: only('neon') }, step: `(t,car)=>{${wiper(3)}}` },
+  'мокро-45': { car: { speed: 12.5, rpm: 0.55, wipers: true }, env: { rain: 0.85, wet: 1, mood: only('neon') }, step: `(t,car)=>{${wiper(0.8)}}` },
+  'после-дождя-45': { car: { speed: 12.5, rpm: 0.55 }, env: { wet: 0.85, mood: only('neon') } },
+  'мокро-20': { car: { speed: 5.6, rpm: 0.4, wipers: true }, env: { rain: 0.85, wet: 1, mood: only('neon') }, step: `(t,car)=>{${wiper(0.8)}}` },
+  'мокро-60': { car: { speed: 16.7, rpm: 0.62, wipers: true }, env: { rain: 0.85, wet: 1, mood: only('neon') }, step: `(t,car)=>{${wiper(0.8)}}` },
+  мост: { car: { speed: 11, rpm: 0.52 }, env: { wet: 0.85, river: 1, mood: only('plain') }, step: `(t,car,env)=>{env.bridge=Math.min(1,Math.max(0,(t-3)*3))*Math.min(1,Math.max(0,(12-t)*3))}` },
+  'парк-дождь': { car: { speed: 10, rpm: 0.5, wipers: true }, env: { rain: 0.7, wet: 1, park: 1, mood: only('plain') }, step: `(t,car)=>{${wiper(0.8)}}` },
+  'набережная-стоим': { car: { rpm: 0, mode: 'parked', stop: { scene: 'street' } }, env: { wet: 0.5, river: 1, mood: only('plain') } },
   разгон: { car: { speed: 2, rpm: 0.2 }, env: { rain: 0.4, wet: 1, mood: only('neon') }, step: `(t,car)=>{const g=(t%4)/4;car.accel=g<.85?1.6:0;car.shifting=g>.85?1:0;car.rpm=g<.85?.35+g*.55:.82-(g-.85)*2.6;car.speed=2+t*1.1}` },
   светофор: { car: { speed: 0, rpm: 0.12 }, env: { rain: 0.5, wet: 1, mood: only('neon') } },
   'стоим-в-салоне': { car: { rpm: 0.12, mode: 'parked', stop: { scene: 'street' } }, env: { rain: 0.6, wet: 1, mood: only('lanes') } },
@@ -52,18 +61,18 @@ if (import.meta.url.endsWith('audio-mix.mjs') && process.argv[1]?.endsWith('audi
         raw.toString('base64'),
       );
     }
-    console.log('сцена                 всё  макс  музыка машина дождь город мелодия  пик    узлов  счёт мс/с');
+    console.log('сцена                 всё  макс  музыка мотор  шины  дождь город место мелодия  пик    узлов  счёт мс/с');
     for (const [n, s] of Object.entries(SCENES)) {
       if (want && n !== want) continue;
       const sec = 14,
         tape = song ? {} : null,
         all = await render(p, { ...s, vol, sec, tape }),
         part = {};
-      for (const o of ['car', 'roof', 'city']) part[o] = bed((await render(p, { ...s, vol, sec, only: [o] })).m);
+      for (const o of ['car', 'road', 'roof', 'city', 'air']) part[o] = bed((await render(p, { ...s, vol, sec, only: [o] })).m);
       const solo = song ? (await render(p, { ...s, vol: [vol[0], vol[1], 0], sec, tape, only: [] })).m : null,
         music = solo ? bed(solo) : -99,
         over = solo ? tune(solo) - tune((await render(p, { ...s, vol, sec })).m) : NaN;
       if (WAV) wav(n, all);
-      console.log(n.padEnd(20), f(bed(all.m)), f(top(all.m)), '  ', f(music), '  ', f(part.car), ' ', f(part.roof), ' ', f(part.city), '  ', solo ? (over > 0 ? '+' : '') + over.toFixed(0) : '—', '    ', (20 * Math.log10(all.top + 1e-9)).toFixed(0).padStart(4), ' ', String(all.voices).padStart(3), '  ', (all.load * 1000).toFixed(1), ' js', all.js.toFixed(3));
+      console.log(n.padEnd(20), f(bed(all.m)), f(top(all.m)), '  ', f(music), '  ', f(part.car), ' ', f(part.road), ' ', f(part.roof), ' ', f(part.city), ' ', f(part.air), '  ', solo ? (over > 0 ? '+' : '') + over.toFixed(0) : '—', '    ', (20 * Math.log10(all.top + 1e-9)).toFixed(0).padStart(4), ' ', String(all.voices).padStart(3), '  ', (all.load * 1000).toFixed(1), ' js', all.js.toFixed(3));
     }
   });

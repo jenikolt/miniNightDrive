@@ -4,6 +4,7 @@ import { bit, grip, r, reseed, short, span, sum, sw, thud } from './bricks.mjs';
 import { cut, env, fade, gate, hp, level, lp, mix, norm, rate, reverse, stack } from './dsp.mjs';
 import { CITY, CITY_BEDS } from './recipes-city.mjs';
 import { ROAD, ROAD_BEDS } from './recipes-road.mjs';
+import { WET, WET_BEDS } from './recipes-wet.mjs';
 import { read } from './sources.mjs';
 // реле поворотника в настоящей машине: чётные щелчки — включение, нечётные — отпускание
 const TICKS = [0.816, 1.506, 2.192, 2.882, 3.572, 4.26],
@@ -41,6 +42,7 @@ const TICKS = [0.816, 1.506, 2.192, 2.882, 3.572, 4.26],
   deck = (from, sec, k) => fade(norm(lp(hp(rate(cut(read('deck'), from, sec * k), k), 180), 2600)), 0.08, 0.2);
 export const RECIPES = {
   ...ROAD,
+  ...WET,
   ...CITY,
   signalOn: {
     n: 3,
@@ -231,7 +233,7 @@ export const RECIPES = {
   /** Интерфейс: мягкая кнопка, не из салона. */
   click: { n: 3, make: i => sum([short(sw('ui/switch15', 1.25 + 0.05 * i, 2600), 0.05), 0, 0.7], [short(thud(i, 2.2, 1200), 0.06), 0, 0.5]) },
 };
-export const BEDS = { ...ROAD_BEDS, ...CITY_BEDS };
+export const BEDS = { ...ROAD_BEDS, ...WET_BEDS, ...CITY_BEDS };
 /** Готовый вариант i звука n: петли отдают один или два канала. */
 export function bake(n, i) {
   reseed(n, i);
