@@ -4,13 +4,15 @@ import { DISTRICT } from './tables';
 import { axisOf, ENDS, frame, INWARD, mouthOf } from './shape';
 import type { Rand } from './random';
 import type { Row } from './houses';
+import type { Recent } from './look';
+import { lampStep, type Layout } from './plan';
 
 /** Машины у бордюра стороны: места на оси улицы. Водитель ищет между ними, где встать. */
 export type Parked = readonly number[];
 const f = frame(),
   /** Столько метров в обе стороны от двери гостиницы свободно. */
   DOOR = 3.2;
-export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Parked[], void> {
+export function* buildProps(b: Block, L: Layout, rows: Row[], r: Rand, recent: Recent): Generator<void, Parked[], void> {
   const D = DISTRICT[b.district],
     P = D.props,
     parked: number[][] = [[], [], [], []];
@@ -19,6 +21,9 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
       ax = axisOf(st),
       w = INWARD[k],
       lane = st.kind === 'lane',
+      { lamp: every, miss } = lampStep(st),
+      wet = L.plan === 'water',
+      rate = wet ? 0.12 : L.sides[k].fill === 'none' ? 0.4 : 1,
       a = mouthOf(b, k, 0) + 1.2,
       z = ax.len - mouthOf(b, k, 1) - 1.2,
       len = z - a,
@@ -32,7 +37,14 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
           r: h.scene === 'hotel' ? DOOR : h.w / 2 - 0.2,
           tall: h.scene !== 'hotel',
         })),
+      // напротив — вход особого дома: столбам и деревьям в этом створе не место
+      door = (recent.across(k)?.houses ?? [])
+        .filter(h => h.scene)
+        .map(h => ax.project(h.x + (Math.sin(h.yaw) * h.d) / 2, h.z + (Math.cos(h.yaw) * h.d) / 2))
+        .filter(q => q.side * w < 0 && Math.abs(q.side) < st.road / 2 + st.walk + 1)
+        .map(q => q.s),
       open = (s: number, half: number, tall = false) =>
+        (!tall || door.every(q => Math.abs(s - q) > 2.6)) &&
         shut.every(q => (q.tall && !tall) || Math.abs(s - q.s) >= q.r + (q.tall ? 0 : half));
     /** Ближайшее к s место для столба: от двери и витрины — к краю фасада. null — столбу здесь не стоять. */
     const post = (s: number): number | null => {
@@ -57,7 +69,7 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
     // светофор за перекрёстком, лицом к тем, кто подъезжает
     const e = w > 0 ? 0 : 1,
       other = b.streets[ENDS[k][e]];
-    if (!lane && other.kind !== 'lane')
+    if (!lane && other.kind !== 'lane' && open(e ? z + 0.6 : a - 0.6, 0.3, true))
       put('signal', e ? z + 0.6 : a - 0.6, kerb, other.kind === 'avenue' ? 0 : 1, 0.8, e ? 'along' : 'back');
     // столбы держит левая сторона улицы, фонари переулка висят напротив
     const poles = st.wires && w < 0,
@@ -69,13 +81,27 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
           v = r.int(0, 2);
         if (s !== null) put('pole', s, kerb, v, 0.7);
       }
-    if (!(lane && poles))
-      for (let i = 0; i < n; i++) {
-        const s = post(a + step * (i + (poles ? 0.06 : w < 0 ? 0.3 : 0.75)) + r.range(-0.6, 0.6));
-        if (s !== null) put('lamp', s, kerb, lane ? 1 : 0, 0.7);
+    // ночью горит не всё: на тёмной улице фонари редкие, на набережной и мосту — ровная цепочка
+    const lamps: number[] = [],
+      gap = wet ? 24 : every,
+      m = Math.max(1, Math.round(len / gap));
+    if (!(lane && poles && every < 40))
+      for (let i = 0; i < m; i++) {
+        if (!wet && r.chance(miss)) continue;
+        const s = post(a + (len / m) * (i + (poles ? 0.06 : w < 0 ? 0.3 : 0.75)) + (wet ? 0 : r.range(-0.6, 0.6)));
+        if (s === null) continue;
+        put('lamp', s, kerb, lane ? 1 : 0, 0.7);
+        lamps.push(s);
       }
+    // деревья вдоль тротуара
+    if (!lane && (wet ? b.district === 'river' && !st.bridge && r.chance(0.5) : st.mood === 'trees')) {
+      const v = wet ? 3 : r.pick([0, 1, 1]),
+        pitch = wet ? 15 : r.range(8.5, 10.5);
+      for (let s = a + r.range(1, 4); s < z - 1; s += pitch)
+        if (lamps.every(q => Math.abs(q - s) > 4) && free(s, 0.8) && open(s, 1.5, true)) put('tree', s, st.road / 2 + 0.8, v, 0.8);
+    }
     // машины у бордюра: одна кучка на полсотни метров, чтобы между ними было где встать
-    if (!lane)
+    if (!lane && !wet)
       for (let from = a + 4; from + 30 < z; from += 50) {
         if (!r.chance(D.parked * 2.2)) continue;
         const cars = r.int(1, 3);
@@ -90,8 +116,8 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
           parked[k].push(s);
         }
       }
-    const amount = (rate: number) => {
-      const x = (rate * len) / 100;
+    const amount = (per: number) => {
+      const x = (per * rate * len) / 100;
       return Math.floor(x) + (r.chance(x % 1) ? 1 : 0);
     };
     if (!lane) {
@@ -141,8 +167,8 @@ export function* buildProps(b: Block, rows: Row[], r: Rand): Generator<void, Par
     for (let i = amount(P.bike * (lane ? 1 : 0.6)); i > 0; i--) wall('bike', 0.9, 0.35, true);
     // люки на своей половине дороги, из некоторых идёт пар
     const mid = lane ? 1.3 : st.kind === 'street' ? 1.7 : r.pick([1.6, 4.8]);
-    for (let i = amount(1.1); i > 0; i--) put('manhole', r.range(a, z), mid + r.range(-0.4, 0.4), r.int(0, 2), 0);
-    for (let i = amount(D.steam * (lane ? 0.3 : 1)); i > 0; i--) {
+    for (let i = amount(1.1 / rate); i > 0; i--) put('manhole', r.range(a, z), mid + r.range(-0.4, 0.4), r.int(0, 2), 0);
+    for (let i = amount(st.bridge ? 0 : (D.steam * (lane ? 0.3 : 1)) / rate); i > 0; i--) {
       const s = r.range(a, z);
       for (const kind of ['manhole', 'steam'] as const) put(kind, s, mid, 0, 0);
     }

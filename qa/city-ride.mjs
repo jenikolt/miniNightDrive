@@ -1,14 +1,22 @@
 // Длинные поездки бота для qa/city.test.mjs: каждая в своём потоке, чтобы 300 км укладывались в полминуты.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
-import { S, auditBlock, auditCity, Watch } from './city-audit.mjs';
+import { S, auditBlock, auditCity, auditDoors, Watch } from './city-audit.mjs';
+import { View, streetStat } from './city-view.mjs';
 
 const { createSim, MEMORY } = S;
 export const dice = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 export const TURNS = ['left', 'right', 'straight', 'back'];
 /** Подпись квартала: что стоит и где. */
 export const mark = b =>
-  b.houses.map(h => `${h.x.toFixed(2)},${h.z.toFixed(2)},${h.floors},${h.base},${h.seed}`).join('|') + b.props.length + b.district;
+  b.houses.map(h => `${h.x.toFixed(2)},${h.z.toFixed(2)},${h.floors},${h.base},${h.seed}`).join('|') +
+  b.props.length +
+  b.props
+    .filter(p => p.kind !== 'fence')
+    .slice(0, 9)
+    .map(p => p.x.toFixed(2))
+    .join() +
+  b.district;
 
 /** Проехать km и собрать всё, что нужно тестам. style: idle, turns, spam, back. */
 function ride(seed, km, style, audit = 1) {
@@ -16,6 +24,8 @@ function ride(seed, km, style, audit = 1) {
     c = sim.car,
     r = dice(seed * 7 + 1),
     w = new Watch(sim),
+    v = new View(),
+    met = [],
     o = {
       seed,
       km,
@@ -29,6 +39,7 @@ function ride(seed, km, style, audit = 1) {
       hole: 1e9,
       blocks: 0,
       loops: 0,
+      marks: 1e9,
       turns: w.turns,
       wishes: [],
     },
@@ -51,6 +62,7 @@ function ride(seed, km, style, audit = 1) {
       asked = null;
     }
     w.see(i % 15 === 0);
+    v.see(sim);
     if (c.district !== here) {
       here = c.district;
       from = c.odo;
@@ -62,6 +74,12 @@ function ride(seed, km, style, audit = 1) {
     const { added, removed } = sim.city.drain();
     for (const b of added) {
       o.blocks++;
+      met.push(b);
+      // ориентиры не толпятся
+      for (const p of b.props)
+        if (p.kind === 'mark')
+          for (const e of sim.city.blocks.values())
+            for (const m of e.props) if (m.kind === 'mark' && m !== p) o.marks = Math.min(o.marks, Math.hypot(m.x - p.x, m.z - p.z));
       if (n++ % audit === 0) o.bad.push(...auditBlock(b));
       if (old.has(b.key)) {
         o.again++;
@@ -74,7 +92,7 @@ function ride(seed, km, style, audit = 1) {
       if (d < MEMORY.forget - 1) o.bad.push(`${b.key} забыт в ${d.toFixed(0)} м`);
     }
     if (i % 600 === 0) {
-      o.bad.push(...auditCity(sim.city));
+      o.bad.push(...auditCity(sim.city), ...auditDoors(sim.city));
       // ближайшая клетка без квартала
       const ci = Math.floor(c.x / 80),
         cj = Math.floor(-c.z / 120);
@@ -94,7 +112,7 @@ function ride(seed, km, style, audit = 1) {
       w.turns.filter(q => q.odo <= t.odo && t.odo - q.odo < 2500 && Math.hypot(q.x - t.x, q.z - t.z) < 45).length,
     );
   o.bad.push(...w.report());
-  return { ...o, lead: w.lead.turn, steerRate: w.max.steerRate, time: sim.time, odo: c.odo };
+  return { ...o, view: v.sum(), streets: streetStat(met), lead: w.lead.turn, steerRate: w.max.steerRate, time: sim.time, odo: c.odo };
 }
 /** list — [зерно, км, стиль]; audit — разбирать каждый какой по счёту квартал. */
 export async function rides(list, audit) {

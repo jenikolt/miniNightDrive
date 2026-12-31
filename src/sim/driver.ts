@@ -276,9 +276,13 @@ export class Driver {
       d = p.cross.from - this.v;
     this.set = true;
     if (Math.abs(p.lane - a.target) > 0.01) {
+      // руль уже обещан рукам (съезжаем от бордюра): то же движение начнётся там же, только станет длиннее
+      const due = a.shifts.find(q => q.at >= this.v);
       this.cancel(a, this.v);
-      const at = Math.max(a.settled, this.v + Math.min(v * 1.5, Math.max(v * 1.3, d - 40)));
-      const len = Math.min(46, p.cross.from - at - 0.5);
+      const same = due && due.by * (p.lane - a.target) > 0,
+        at = same ? due.at : Math.max(a.settled, this.v + Math.min(v * 1.5, Math.max(v * 1.3, d - 40)));
+      // и руль войдёт в него так же резво, иначе начало уползёт
+      const len = Math.min(same ? due.len * Math.sqrt((p.lane - a.target) / due.by) : 46, p.cross.from - at - 0.5);
       if (len < shiftLen(p.lane - a.target, 3)) {
         // уже не перестроиться: прямо, как едем
         this.accept(this.route.plan(a, 'straight', Math.max(this.v, a.settled))!);
@@ -621,7 +625,7 @@ export class Driver {
     const p = this.plan as Plan | null,
       l = LANE[a.street.kind];
     if (p && a.target < l.outer - 0.1 && p.turn === 'straight' && p.cross.next.street.kind === 'avenue' && p.cross.from > 66) {
-      this.shiftTo(a, l.outer, this.v + c.speed * 1.3, 40);
+      this.shiftTo(a, l.outer, this.v + c.speed * 1.6, 40);
       this.plan = this.route.plan(a, 'straight');
     }
   }

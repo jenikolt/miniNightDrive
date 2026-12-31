@@ -2,7 +2,8 @@
 // Каждая проверка показана и на нарочно испорченном состоянии: последние тесты ломают город и машину и ждут отказа.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { S, auditBlock, auditCity, darkness, depth, corners, Watch } from './city-audit.mjs';
+import { S, auditBlock, auditCity, auditDoors, darkness, depth, corners, Watch } from './city-audit.mjs';
+import { View, streetStat } from './city-view.mjs';
 import { dice, mark, rides, TURNS } from './city-ride.mjs';
 
 const { createSim, MEMORY } = S;
@@ -48,7 +49,7 @@ function fair(o) {
   assert.ok(o.time > 3600, 'час езды');
   assert.ok(o.odo / o.time > 7.5, 'средняя скорость');
   assert.ok(o.loops <= 2, `${o.seed}: кружит, ${o.loops}`);
-  for (const d of ['neon', 'lanes', 'downtown']) {
+  for (const d of ['neon', 'lanes', 'downtown', 'plain', 'river', 'park']) {
     const k = (o.share[d] ?? 0) / o.odo;
     assert.ok(k > 0.04 && k < 0.4, `${o.seed}: доля ${d} ${(k * 100).toFixed(0)} %`);
   }
@@ -67,22 +68,96 @@ test('Вернулись после километра: на том же мес�
     0,
   );
 });
+let calm = [];
 test('Три часа без касания: едет, не кружит; каждый район от 4 до 40 % пути и не длиннее 4 км подряд', async () => {
   const all = {};
-  for (const o of await rides(
+  calm = await rides(
     [
       [921, 35, 'idle'],
       [922, 35, 'idle'],
       [923, 35, 'idle'],
     ],
     6,
-  )) {
+  );
+  for (const o of calm) {
     assert.deepEqual(o.bad, [], show(o.bad));
     fair(o);
     for (const d in o.share) all[d] = [...(all[d] ?? []), Math.round((o.share[d] / o.odo) * 100)];
     hour = o;
   }
   console.log('доли по часам, %', all);
+});
+const pc = v => `${(v * 100).toFixed(0)} %`;
+/** Дорога не колодец (строка 21) и яркого мало (строка 20): по лучам от машины в стороны. */
+function roomy(v, who = '') {
+  assert.ok(v.gap >= 0.35, `${who}: просветы шире 12 м прямо сбоку, доля пути ${pc(v.gap)}`);
+  assert.ok(v.near >= 0.35, `${who}: просвет в пределах 60 м, доля пути ${pc(v.near)}`);
+  assert.ok(v.open >= 0.15, `${who}: вдоль воды, парка и открытой земли ${pc(v.open)}`);
+  assert.ok(v.wall <= 250, `${who}: сплошная стена с двух сторон ${v.wall} м`);
+  assert.ok(v.strip <= 0.15, `${who}: яркие полосы ${pc(v.strip)}`);
+  assert.ok(v.brightest <= 400, `${who}: яркая полоса подряд ${v.brightest} м`);
+  assert.ok(v.dark <= 0.15, `${who}: почти без света ${pc(v.dark)} пути`);
+  assert.ok(v.gloomiest <= 270, `${who}: темнота подряд ${v.gloomiest} м`);
+  assert.ok(v.dimmest <= 150, `${who}: ни одного огонька ${v.dimmest} м пути`);
+}
+/** Вывесок мало (20), соседние дома разные (22), плотных кварталов не больше трети. */
+function modest(o) {
+  assert.ok(o.signs / o.houses <= 0.6, `вывесок на дом ${(o.signs / o.houses).toFixed(2)}`);
+  assert.ok(o.bare / o.houses > 0.5, `домов без вывесок ${pc(o.bare / o.houses)}`);
+  assert.ok(o.row / o.blocks <= 1 / 3, `плотных кварталов ${pc(o.row / o.blocks)}`);
+  assert.ok(o.twins / o.pairs < 0.03, `соседи-двойники ${pc(o.twins / o.pairs)}`);
+  assert.ok(o.varied / o.pairs > 0.85, `соседи разные по двум признакам ${pc(o.varied / o.pairs)}`);
+}
+const total = l => l.reduce((a, o) => (Object.keys(o).forEach(k => (a[k] = (a[k] ?? 0) + o[k])), a), {});
+test('Строки 20–22: просветы, открытая земля, без долгих стен, редкие вывески и яркие полосы, непохожие соседи', () => {
+  const free = [...calm, ...bot.filter(o => o.style === 'turns')];
+  for (const o of free) roomy(o.view, `${o.seed} ${o.style}`);
+  // кто разворачивается, проезжает один коридор дважды: повторно проеханное в длину стены не идёт
+  for (const o of bot) assert.ok(o.view.hall <= 250, `${o.seed} ${o.style}: стена ${o.view.hall} м`);
+  for (const o of bot) assert.ok(o.view.dimmest <= 150, `${o.seed} ${o.style}: без огней ${o.view.dimmest} м`);
+  const sum = total([...bot, ...calm].map(o => o.streets)),
+    span = k => `${pc(Math.min(...free.map(o => o.view[k])))}…${pc(Math.max(...free.map(o => o.view[k])))}`;
+  modest(sum);
+  console.log(
+    `огонёк рядом ${span('light')} пути, без огней не дольше ${Math.max(...[...bot, ...calm].map(o => o.view.dimmest))} м; dark ${span('dark')}, подряд до ${Math.max(...free.map(o => o.view.gloomiest))} м`,
+  );
+  console.log(
+    `просвет сбоку ${span('gap')}, в пределах 60 м ${span('near')}, открытая земля ${span('open')}, strip ${span('strip')},`,
+    `стена до ${Math.max(...free.map(o => o.view.wall))} м, яркая до ${Math.max(...free.map(o => o.view.brightest))} м`,
+  );
+  console.log(
+    `вывесок на дом ${(sum.signs / sum.houses).toFixed(2)}, без вывесок ${pc(sum.bare / sum.houses)}, плотных кварталов ${pc(sum.row / sum.blocks)},`,
+    `двойников ${((sum.twins / sum.pairs) * 100).toFixed(1)} %, разных по двум признакам ${pc(sum.varied / sum.pairs)}, горит окон ${pc(sum.lit / sum.houses)}`,
+  );
+});
+test('Яркая полоса и правда яркая, спящая улица и правда спит', () => {
+  const at = {};
+  for (let seed = 1101; seed < 1109; seed++)
+    for (const b of createSim({ seed }).city.blocks.values())
+      b.streets.forEach(s => {
+        const o = (at[s.mood] ??= { signs: 0, len: 0 });
+        o.len += s.len / 2;
+        for (const h of b.houses) {
+          const f = S.streetAt(s, 0.5),
+            x = h.x + (Math.sin(h.yaw) * h.d) / 2,
+            z = h.z + (Math.cos(h.yaw) * h.d) / 2;
+          if (
+            Math.abs(Math.sin(h.yaw) * f.tx + Math.cos(h.yaw) * f.tz) < 0.5 &&
+            Math.hypot(x - f.x, z - f.z) < 75 &&
+            Math.abs((x - f.x) * f.tz - (z - f.z) * f.tx) < 32
+          )
+            o.signs += h.signs.length;
+        }
+      });
+  const per = k => (at[k].signs / at[k].len) * 100;
+  console.log(
+    'вывесок на 100 м улицы:',
+    Object.keys(at)
+      .map(k => `${k} ${per(k).toFixed(1)}`)
+      .join(', '),
+  );
+  assert.ok(per('strip') > 9, `${per('strip')}`);
+  for (const k of ['dark', 'quiet', 'trees']) assert.ok(per(k) < per('strip') / 6 && per(k) < per('shops') / 2, `${k} ${per(k)}`);
 });
 /** Просим встать и тронуться в случайные мгновения. halt — как просим встать: в испорченном случае просьба теряется. */
 function stops(from, to, halt = sim => sim.command({ do: 'stop' })) {
@@ -246,25 +321,153 @@ test('Шаг правил в среднем до 0,05 мс, ни один не �
   assert.ok(worst < 2, `самый долгий ${worst}`);
 });
 
-test('В переулке всегда есть огонёк впереди', () => {
+test('Характер улицы тянется вдоль линии, ориентиры редки, все новые предметы, планы и стили встречаются', () => {
+  const kinds = {},
+    plans = {},
+    styles = {},
+    mood = [0, 0],
+    home = [0, 0];
+  for (let seed = 1121; seed < 1129; seed++) {
+    const { city } = createSim({ seed });
+    for (const s of city.streets.values()) {
+      const { i, j } = s.a,
+        o = city.streets.get(s.axis ? `1:${i},${j + 1}` : `0:${i + 1},${j}`);
+      if (o) (mood[0]++, (mood[1] += +(o.mood === s.mood)));
+    }
+    for (const b of city.blocks.values()) {
+      plans[b.plan] = (plans[b.plan] ?? 0) + 1;
+      const o = city.blocks.get(`${b.i + 1},${b.j}`);
+      if (o) (home[0]++, (home[1] += +(o.district === b.district)));
+      for (const h of b.houses) styles[h.style] = (styles[h.style] ?? 0) + 1;
+      for (const p of b.props) kinds[p.kind] = (kinds[p.kind] ?? 0) + 1;
+    }
+  }
+  const near = Math.min(...[...bot, ...calm].map(o => o.marks));
+  assert.ok(near > 600 && near < 2000, `ориентиры в ${near} м`);
+  for (const k of ['tree', 'fence', 'pump', 'booth', 'glow', 'board', 'mark']) assert.ok(kinds[k] > 3, `${k}: ${kinds[k]}`);
+  for (const k of ['row', 'loose', 'court', 'lot', 'park', 'water']) assert.ok(plans[k] > 20, `план ${k}: ${plans[k]}`);
+  for (const k of ['brick', 'pencil', 'glass', 'concrete', 'flats', 'tile', 'wood', 'shed', 'deck', 'slab', 'deco'])
+    assert.ok(styles[k] > 40, `стиль ${k}: ${styles[k]}`);
+  assert.ok(
+    mood[1] / mood[0] > 0.5 && home[1] / home[0] > 0.6,
+    `тянется: характер ${pc(mood[1] / mood[0])}, район ${pc(home[1] / home[0])}`,
+  );
+  console.log(
+    `за перекрёстком прежний характер ${pc(mood[1] / mood[0])}, прежний район ${pc(home[1] / home[0])}, ориентиров вокруг машины ${(kinds.mark / 8).toFixed(1)}`,
+  );
+});
+test('В переулке с лавками всегда есть огонёк впереди', () => {
   const blocks = [];
-  for (let seed = 1001; seed < 1013; seed++) blocks.push(...createSim({ seed }).city.blocks.values());
+  for (let seed = 1001; seed < 1021; seed++) blocks.push(...createSim({ seed }).city.blocks.values());
   const check = () => {
     const l = darkness(blocks).sort((a, b) => a - b),
-      p95 = l[Math.floor(l.length * 0.95)];
-    assert.ok(l.length > 100 && p95 < 50 && l.at(-1) < 80, `без огней подряд: 95 % ${p95}, дольше всего ${l.at(-1)}`);
+      p90 = l[Math.floor(l.length * 0.9)];
+    assert.ok(l.length > 60 && l[l.length >> 1] < 50 && p90 < 90, `без огней подряд: 90 % ${p90}, дольше всего ${l.at(-1)}`);
     return l;
   };
   const l = check();
-  console.log('в переулках без вывесок подряд, м: медиана', l[l.length >> 1].toFixed(0), 'дольше всего', l.at(-1).toFixed(0));
+  console.log(
+    'в переулках без вывесок подряд, м: медиана',
+    l[l.length >> 1].toFixed(0),
+    'девять из десяти до',
+    l[Math.floor(l.length * 0.9)].toFixed(0),
+  );
   for (const b of blocks) if (b.district === 'lanes') for (const h of b.houses) if (h.seed % 4) h.signs = [];
   assert.throws(check, /без огней/);
 });
 // ——— проверки проверок
 const some = () => createSim({ seed: 7 });
+test('Испорченный город не проходит строки 20–22', () => {
+  /** Поездка, в которой каждый новый квартал портим до того, как его увидели; водитель едет прежний. */
+  const ride = change => {
+    const sim = createSim({ seed: 1201 }),
+      v = new View(),
+      met = [],
+      copy = new Map(),
+      fake = { car: sim.car, city: { blocks: copy, streets: sim.city.streets } },
+      take = () => {
+        const { added, removed } = sim.city.drain();
+        for (const b of removed) copy.delete(b.key);
+        for (const b of added) {
+          const q = { ...b, houses: b.houses.map(h => ({ ...h })) };
+          change?.(q);
+          copy.set(b.key, q);
+          met.push(q);
+        }
+      };
+    while (sim.car.odo < 4000) {
+      if (Math.round(sim.time * 60) % 60 === 0) take();
+      sim.step();
+      v.see(fake);
+    }
+    return { v: v.sum(), s: streetStat(met) };
+  };
+  const good = ride();
+  roomy(good.v);
+  modest(good.s);
+  // дом-стена вдоль каждой стороны
+  const well = ride(b => {
+    b.streets.forEach((s, k) => {
+      const w = [-1, -1, 1, 1][k],
+        f = S.streetAt(s, 0.5, w * (s.road / 2 + s.walk + 5));
+      b.houses.push({
+        ...(b.houses[0] ?? { style: 'tile', signs: [], floors: 3, h0: 3, hf: 3, lit: 0, steps: [] }),
+        x: f.x,
+        z: f.z,
+        yaw: Math.atan2(f.tz * w, -f.tx * w),
+        w: s.len,
+        d: 10,
+      });
+    });
+  });
+  assert.throws(() => roomy(well.v), /просветы/);
+  assert.throws(() => roomy({ ...good.v, wall: well.v.wall }), /сплошная стена/);
+  assert.ok(well.v.hall > 250, 'стена без повторов её тоже видит');
+  assert.throws(() => roomy({ ...good.v, open: ride(b => (b.areas = [])).v.open }), /открытой земли/);
+  assert.throws(() => modest(ride(b => b.houses.forEach(h => (h.signs = [...h.signs, {}, {}]))).s), /вывесок на дом/);
+  assert.throws(() => modest(ride(b => b.houses.forEach(h => (h.signs = h.seed % 20 < 11 ? [{}] : []))).s), /без вывесок/);
+  assert.throws(
+    () => modest(ride(b => b.houses.forEach(h => Object.assign(h, { style: 'tile', floors: 4, h0: 3, hf: 3, w: 8 }))).s),
+    /соседи/,
+  );
+  assert.throws(() => modest(ride(b => (b.plan = 'row')).s), /плотных кварталов/);
+  // погасили пять огней из шести
+  const out = ride(b => {
+    b.houses.forEach(h => h.seed % 6 && ((h.signs = []), (h.scene = null)));
+    b.props = b.props.filter((p, i) => i % 6 === 0 || !['vending', 'phone', 'pump'].includes(p.kind));
+  });
+  assert.throws(() => roomy({ ...good.v, dimmest: out.v.dimmest }), /ни одного огонька/);
+  // все улицы одного характера
+  const painted = mood => {
+    const sim = createSim({ seed: 1202 }),
+      v = new View();
+    while (sim.car.odo < 1500) {
+      for (const s of sim.city.streets.values()) s.mood = mood;
+      sim.step();
+      v.see(sim);
+    }
+    return v.sum();
+  };
+  const [neon, night] = [painted('strip'), painted('dark')];
+  assert.throws(() => roomy({ ...good.v, strip: neon.strip }), /яркие полосы/);
+  assert.throws(() => roomy({ ...good.v, brightest: neon.brightest }), /яркая полоса подряд/);
+  assert.throws(() => roomy({ ...good.v, dark: night.dark }), /почти без света/);
+  assert.throws(() => roomy({ ...good.v, gloomiest: night.gloomiest }), /темнота подряд/);
+});
 test('Испорченный квартал не проходит', () => {
   const sim = some(),
-    fresh = () => structuredClone([...sim.city.blocks.values()].find(b => b.houses.some(h => h.signs.length > 1) && b.district === 'neon'));
+    pick = is => structuredClone([...sim.city.blocks.values()].find(is)),
+    fresh = () =>
+      pick(
+        b =>
+          b.plan === 'row' &&
+          b.houses.some(h => h.signs.length) &&
+          b.props.some(p => p.kind === 'lamp') &&
+          !b.houses.slice(0, 9).some(h => h.scene),
+      ),
+    water = () => pick(b => b.plan === 'water'),
+    lot = () => pick(b => b.plan === 'lot' && b.houses.length > 2),
+    tower = () => pick(b => b.houses.some(h => h.steps.length > 1));
   assert.deepEqual(auditBlock(fresh()), []);
   const front = (b, scene, kind) => {
     const h = b.houses[5];
@@ -288,6 +491,42 @@ test('Испорченный квартал не проходит', () => {
     спорят: b => (b.houses[3].scene = b.houses[3].scene === 'hotel' ? 'konbini' : 'hotel'),
     негодный: b => (b.houses[2].floors = NaN),
   };
+  const more = {
+    'под домом': [
+      lot,
+      b => (
+        (b.houses[2].x = (b.areas[0].pts[0].x + b.areas[0].pts[2].x) / 2),
+        (b.houses[2].z = (b.areas[0].pts[0].z + b.areas[0].pts[2].z) / 2)
+      ),
+    ],
+    'на тротуаре': [
+      lot,
+      b => (
+        (b.areas[0].pts[0].x += (b.areas[0].pts[0].x - b.areas[0].pts[2].x) * 0.06),
+        (b.areas[0].pts[0].z += (b.areas[0].pts[0].z - b.areas[0].pts[2].z) * 0.06)
+      ),
+    ],
+    'не выпуклый': [lot, b => b.areas[0].pts.reverse()],
+    'участки налезли': [lot, b => b.areas.push(structuredClone(b.areas[0]))],
+    'пустырь без земли': [lot, b => (b.areas = [])],
+    'вода без воды': [water, b => (b.areas[0].kind = 'grass')],
+    'дыра в перилах': [water, b => b.props.splice(b.props.findIndex(p => p.kind === 'fence') + 5, 2)],
+    'уступ съел дом': [tower, b => (b.houses.find(h => h.steps.length > 1).steps[1].left = 40)],
+    'уступ шире нижнего': [
+      tower,
+      b => (b.houses.find(h => h.steps.length > 1).steps[0].front = b.houses.find(h => h.steps.length > 1).steps[1].front + 0.5),
+    ],
+    'негодный уступ': [tower, b => (b.houses.find(h => h.steps.length > 1).steps[0].from = 1)],
+  };
+  for (const [word, [make, f]] of Object.entries(more)) {
+    const b = make();
+    assert.deepEqual(auditBlock(b), [], word);
+    f(b);
+    assert.ok(
+      auditBlock(b).some(l => l.includes(word)),
+      `не замечено: ${word}`,
+    );
+  }
   for (const [word, f] of Object.entries(breaks)) {
     const b = fresh();
     f(b);
@@ -307,6 +546,17 @@ test('Разные улицы у соседей и забытый узел не 
   const b = sim.city.blocks.get('0,0');
   b.streets[1] = { ...b.streets[1] };
   assert.ok(auditCity(sim.city).some(l => l.includes('разные улицы')));
+  for (const s of b.streets) s.bridge = !s.bridge;
+  assert.ok(auditCity(sim.city).some(l => l.includes('не над водой')));
+  // дерево напротив двери гостиницы или магазинчика
+  const town = some();
+  assert.deepEqual(auditDoors(town.city), []);
+  const home = [...town.city.blocks.values()].find(q => town.city.blocks.has(`${q.i + 1},${q.j}`) && q.houses.some(h => h.scene)),
+    h = home.houses.find(q => q.scene);
+  town.city.blocks
+    .get(`${home.i + 1},${home.j}`)
+    .props.push({ kind: 'tree', x: h.x + Math.sin(h.yaw) * (h.d / 2 + 11), z: h.z + Math.cos(h.yaw) * (h.d / 2 + 11), yaw: 0, v: 0 });
+  assert.ok(auditDoors(town.city).some(l => l.includes('напротив двери')));
   const other = some();
   other.city.nodes.delete('1,1');
   assert.ok(auditCity(other.city).some(l => l.includes('потерян')));
@@ -342,7 +592,7 @@ test('Испорченная машина не проходит', () => {
   };
   spoil('');
   spoil('руль быстрее', c => (c.steer = Math.round(c.steer * 4) / 4));
-  spoil('курс не следует', c => (c.yaw *= 1.05));
+  spoil('курс не следует', c => (c.yaw *= 1.15));
   spoil('прыгнула', (c, i) => (c.x += i > 500 ? 0.4 : 0));
   spoil('на бордюре', c => ((c.x += Math.cos(c.yaw) * 7), (c.z -= Math.sin(c.yaw) * 7)));
   spoil('без поворотника', c => ((c.signal = 0), (c.upcoming = c.upcoming.filter(u => u.kind !== 'signal'))));

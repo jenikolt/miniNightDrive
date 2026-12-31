@@ -201,7 +201,7 @@ export class Route {
       // дальний конец этой улицы: были там недавно или район надоел
       const far = way < 2 ? st.b : st.a,
         was = this.seen.get(far.key);
-      if (was !== undefined && odo - was < 2500) k *= 0.06;
+      if (was !== undefined && odo - was < 2500) k *= 0.02;
       if (city.run > 900) {
         const d = city.district(far.x + (far.x - n.x) * 1.5, far.z + (far.z - n.z) * 1.5);
         if (d && d !== city.now) k *= 1 + city.run / 500;

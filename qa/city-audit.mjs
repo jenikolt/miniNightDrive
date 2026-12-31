@@ -96,6 +96,54 @@ function hit(P, x, z, dx, dz) {
     }
   return best;
 }
+const inside = (P, x, z) =>
+  P.every(([ax, az], i) => (P[(i + 1) % P.length][0] - ax) * (z - az) - (P[(i + 1) % P.length][1] - az) * (x - ax) >= 0);
+/** Открытая земля и вода: выпуклые, по часовой, не под домами и не на дороге; план квартала не врёт. */
+function land(b, P, say, max) {
+  const A = b.areas.map(a => a.pts.map(p => [p.x, p.z])),
+    has = (...k) => b.areas.some(a => k.includes(a.kind));
+  if (A.length > 6) say('много участков', A.length);
+  b.areas.forEach((a, n) => {
+    const p = A[n];
+    if (p.length < 3 || p.length > 16 || !p.flat().every(Number.isFinite)) return say('негодный участок', p.length);
+    for (let i = 0; i < p.length; i++) {
+      const [ax, az] = p[i],
+        [bx, bz] = p[(i + 1) % p.length],
+        [cx, cz] = p[(i + 2) % p.length];
+      if ((bx - ax) * (cz - bz) - (bz - az) * (cx - bx) < -0.02) say('участок не выпуклый', i);
+    }
+    P.forEach((h, i) => {
+      if (depth(p, h) > 0.02) say(`участок ${a.kind} под домом`, i);
+    });
+    for (let m = 0; m < n; m++) if (depth(p, A[m]) > 0.05) say('участки налезли', `${n} и ${m}`);
+    b.streets.forEach((s, k) => {
+      const line = s.road / 2 + s.walk;
+      for (const [x, z] of p) {
+        if (beyond(s, x, z, line)) continue;
+        const over = line - side(s, x, z).side * INW[k];
+        max('land', over);
+        // вода уходит под тротуар, земля — почти нет
+        if (over > (a.kind === 'water' ? s.walk : 0.45)) say(`участок ${a.kind} на тротуаре стороны ${k}`, over);
+      }
+    });
+  });
+  if (b.plan === 'water' && !(A.length === 1 && has('water') && !b.houses.length)) say('вода без воды');
+  if (b.plan === 'park' && !(has('grass') && !b.houses.length)) say('парк без травы');
+  if (b.plan === 'lot' && !has('parking', 'plaza', 'site', 'yard')) say('пустырь без земли');
+  if (b.plan === 'court' && !has('plaza', 'grass')) say('площадь без площади');
+  if (b.plan === 'row' && A.length) say('участок в плотном ряду');
+  // перила у воды идут без разрывов
+  if (b.plan === 'water')
+    b.streets.forEach((s, k) => {
+      const at = b.props
+        .filter(p => p.kind === 'fence' && p.v === 3 && !beyond(s, p.x, p.z, s.road / 2 + s.walk))
+        .map(p => side(s, p.x, p.z))
+        .filter(q => q.side * INW[k] > 0 && Math.abs(Math.abs(q.side) - s.road / 2 - s.walk) < 0.5)
+        .map(q => q.t * s.len)
+        .sort((p, q) => p - q);
+      if (at.length < 15 || at.some((v, i) => i && v - at[i - 1] > 2.3)) say(`дыра в перилах стороны ${k}`, at.length);
+    });
+}
 /** Беды одного квартала. */
 export function auditBlock(b, stat = {}) {
   const bad = [],
@@ -120,7 +168,8 @@ export function auditBlock(b, stat = {}) {
         max('walk', d);
         if (d > 0.03) say(`дом на тротуаре стороны ${k}`, d);
       }
-    // непрерывный пустой кусок вдоль линии фасадов между углами
+    // непрерывный пустой кусок вдоль линии фасадов между углами: в плотном ряду щелей нет
+    if (b.plan !== 'row') return;
     const next = b.streets[[3, 0, 3, 0][k]],
       last = b.streets[[1, 2, 1, 2][k]],
       a0 = next.road / 2 + next.walk + 0.3,
@@ -145,8 +194,17 @@ export function auditBlock(b, stat = {}) {
     }
     if (run > 3) say(`пустое место у стороны ${k}`, `${run.toFixed(1)} м в конце`);
   });
+  land(b, P, say, max);
   for (const h of b.houses) {
-    if (!(h.w >= 2 && h.d >= 3 && h.floors >= 2 && h.floors < 60 && h.lit >= 0 && h.lit <= 1))
+    h.steps.forEach((s, i) => {
+      const p = h.steps[i - 1];
+      if (!(s.from >= 2 && s.from < h.floors && s.left >= 0 && s.right >= 0 && s.front >= 0 && s.back >= 0))
+        say('негодный уступ', JSON.stringify(s));
+      else if (h.w - s.left - s.right < 4 || h.d - s.front - s.back < 4) say('уступ съел дом', JSON.stringify(s));
+      else if (p && (s.from <= p.from || s.left < p.left || s.right < p.right || s.front < p.front || s.back < p.back))
+        say('уступ шире нижнего', JSON.stringify(s));
+    });
+    if (!(h.w >= 2 && h.d >= 3 && h.floors >= 1 && h.floors < 60 && h.lit >= 0 && h.lit <= 1))
       say('негодный дом', JSON.stringify([h.w, h.d, h.floors]));
     if ((h.scene === 'hotel') !== (h.base === 'hotel') || (h.scene === 'konbini') !== (h.base === 'konbini'))
       say('сцена и первый этаж спорят', h.base);
@@ -190,12 +248,13 @@ export function auditBlock(b, stat = {}) {
   }
   return bad;
 }
-/** Переулки: самый длинный кусок каждой улицы без единой вывески, м. */
+/** Переулки с лавками: самый длинный кусок каждой улицы без единой вывески, м. Тёмным переулкам огонёк не обещан. */
 export function darkness(blocks) {
   const at = new Map();
   for (const b of blocks)
     if (b.district === 'lanes')
       for (const s of b.streets) {
+        if (s.kind !== 'lane' || (s.mood !== 'shops' && s.mood !== 'strip')) continue;
         const o = at.get(s) ?? { n: 0, l: [0, s.len] };
         at.set(s, o);
         o.n++;
@@ -206,6 +265,30 @@ export function darkness(blocks) {
         }
       }
   return [...at.values()].filter(o => o.n === 2).map(({ l }) => Math.max(...l.sort((p, q) => p - q).map((v, i) => (i ? v - l[i - 1] : 0))));
+}
+/** Напротив двери особого дома через улицу ничего высокого: оттуда на него смотрят, выйдя из машины. */
+export function auditDoors(city) {
+  const bad = [];
+  for (const b of city.blocks.values())
+    for (const h of b.houses)
+      if (h.scene)
+        for (const [di, dj] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ])
+          for (const p of city.blocks.get(`${b.i + di},${b.j + dj}`)?.props ?? []) {
+            if (!['tree', 'pole', 'lamp', 'signal', 'board'].includes(p.kind)) continue;
+            const c = Math.cos(h.yaw),
+              n = Math.sin(h.yaw),
+              dx = p.x - h.x,
+              dz = p.z - h.z,
+              out = n * dx + c * dz - h.d / 2;
+            if (out > 0 && out < 15 && Math.abs(c * dx - n * dz) < 1.8)
+              bad.push(`${b.key}: ${p.kind} напротив двери, ${h.scene}, ${out.toFixed(1)} м`);
+          }
+  return bad;
 }
 /** Соседи видят одни и те же улицы и узлы; карты города сходятся с кварталами. */
 export function auditCity(city) {
@@ -219,6 +302,17 @@ export function auditCity(city) {
       if (city.nodes.get(s.a.key) !== s.a || city.nodes.get(s.b.key) !== s.b) bad.push(`узел улицы ${s.key} потерян`);
     });
     b.nodes.forEach(n => nodes.add(n));
+    // мост — там и только там, где вода с обеих сторон
+    for (const [di, dj, k] of [
+      [1, 0, 1],
+      [-1, 0, 3],
+      [0, 1, 2],
+      [0, -1, 0],
+    ]) {
+      const o = city.blocks.get(`${b.i + di},${b.j + dj}`);
+      if (o && b.streets[k].bridge !== (b.plan === 'water' && o.plan === 'water'))
+        bad.push(`${b.key}: мост ${b.streets[k].key} не над водой`);
+    }
     for (const [di, dj, k, m] of [
       [1, 0, 1, 3],
       [0, 1, 2, 0],

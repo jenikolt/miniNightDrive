@@ -1,11 +1,35 @@
 // Город: бесконечная сетка, память вокруг машины, районы пятнами, стройка понемногу.
-import type { Block, CityNode, CityView, DistrictId, Street, StreetKind } from './schema';
+import type { Block, CityNode, CityView, DistrictId, Street, StreetKind, StreetMood } from './schema';
 import { MEMORY } from './schema';
-import { ALONG, BESIDE, LIVE, NEAR, NEXT_DISTRICT, PROFILE, REACH, SPECIAL, STREET, WANTED, WIRES } from './tables';
+import {
+  ALONG,
+  BESIDE,
+  DARK_MAX,
+  LAMPS,
+  LIVE,
+  MARK,
+  MOOD_KIND,
+  MOOD_RUN,
+  MOODS,
+  NEAR,
+  NEXT_DISTRICT,
+  PROFILE,
+  REACH,
+  SPECIAL,
+  STREET,
+  STRIP_MAX,
+  WANTED,
+  WIDE_RIVER,
+  WIRES,
+} from './tables';
 import { axisOf, INWARD } from './shape';
 import { clamp, mix, random, type Rand } from './random';
 import { buildHouses } from './houses';
+import { buildAreas } from './land';
+import { buildLights } from './lights';
+import { layout, solid, type Layout } from './plan';
 import { buildProps, type Parked } from './props';
+import { openProps } from './open';
 import { Texts } from './signs';
 
 export const CELL = { w: 80, d: 120 } as const;
@@ -18,7 +42,27 @@ interface Patch {
   x: number;
   z: number;
   r: number;
-  blocks: number;
+  /** Сколько клеток её держит. */
+  cells: number;
+  /** Русло: вдоль i (0) или j (1), номер первого ряда и ширина в кварталах. */
+  bed: { axis: 0 | 1; line: number; wide: number } | null;
+}
+/** Решение о месте: принимается раньше стройки, чтобы улица знала, что по обе её стороны. */
+interface Cell {
+  i: number;
+  j: number;
+  d: DistrictId;
+  patch: Patch;
+  water: boolean;
+  green: boolean;
+}
+/** Отрезок линии с одним характером или одним светом: сколько перекрёстков он ещё протянется. */
+interface Stretch {
+  left: number;
+}
+interface Line {
+  mood: Stretch;
+  lamp: Stretch;
 }
 interface Job {
   b: Block;
@@ -49,13 +93,15 @@ export class City implements CityView {
   private info = new Map<string, NodeInfo>();
   private used = new Map<string, number>();
   private patches: Patch[] = [];
-  private patchOf = new Map<string, Patch>();
+  private cells = new Map<string, Cell>();
+  private layouts = new Map<string, Layout>();
+  private lines = new WeakMap<Street, Line>();
   private jobs: Job[] = [];
   private parked = new WeakMap<Block, Parked[]>();
   private added: Block[] = [];
   private removed: Block[] = [];
   private specials: { kind: string; x: number; z: number }[] = [];
-  private share: Record<string, number> = { neon: 1500, lanes: 1500, downtown: 1500, plain: 1000 };
+  private share: Record<string, number> = { neon: 1000, lanes: 1400, downtown: 1300, plain: 1000, river: 1100, park: 800 };
   private r: Rand;
   private texts = new Texts();
   private gen = 0;
@@ -155,6 +201,12 @@ export class City implements CityView {
           d = this.far(i, j);
         if (d <= MEMORY.build && !this.blocks.has(key) && !this.jobs.some(q => q.b.key === key)) todo.push({ i, j, d });
       }
+    // решение о месте живёт дольше квартала: пока не забыт никто из соседей
+    for (const [key, c] of this.cells)
+      if (this.far(c.i, c.j) > MEMORY.forget + 150 && !this.blocks.has(key)) {
+        this.cells.delete(key);
+        if (!--c.patch.cells) this.patches.splice(this.patches.indexOf(c.patch), 1);
+      }
     todo.sort((p, q) => p.d - q.d || p.i - q.i || p.j - q.j);
     for (const t of todo) this.begin(t.i, t.j);
     this.specials = this.specials.filter(s => Math.hypot(s.x - x, s.z - z) < 1100);
@@ -175,41 +227,92 @@ export class City implements CityView {
   }
   private begin(i: number, j: number) {
     const nodes: Block['nodes'] = [this.node(i, j), this.node(i + 1, j), this.node(i + 1, j + 1), this.node(i, j + 1)],
-      district = this.choose(i, j),
-      streets: Block['streets'] = [
-        this.street(i, j, 0, district),
-        this.street(i + 1, j, 1, district),
-        this.street(i, j + 1, 0, district),
-        this.street(i, j, 1, district),
-      ],
+      cell = this.cell(i, j),
+      district = cell.d,
+      streets: Block['streets'] = [this.street(i, j, 0), this.street(i + 1, j, 1), this.street(i, j + 1, 0), this.street(i, j, 1)],
       gen = ++this.gen,
       seed = mix(this.seed, i, j, gen),
-      b: Block = { key: `${i},${j}`, i, j, gen, district, nodes, streets, plan: 'row', areas: [], houses: [], props: [], seed };
+      plan = layout(
+        {
+          district,
+          water: cell.water,
+          green: cell.green,
+          streets,
+          near: [`${i},${j - 1}`, `${i + 1},${j}`, `${i},${j + 1}`, `${i - 1},${j}`].map(k => this.layouts.get(k)),
+          hall: k => (this.wallAt(streets[k], i, j) ? this.joined(streets[k], s => this.hall(s)) : 0),
+        },
+        this.r,
+      ),
+      b: Block = { key: `${i},${j}`, i, j, gen, district, nodes, streets, plan: plan.plan, areas: [], houses: [], props: [], seed };
+    this.layouts.set(b.key, plan);
     for (const n of nodes) this.info.get(n.key)!.used++;
     for (const s of streets) this.used.set(s.key, (this.used.get(s.key) ?? 0) + 1);
     const recent = {
       texts: this.texts,
-      special: (kind: 'hotel' | 'konbini', x: number, z: number) => {
-        if (this.specials.some(s => Math.hypot(s.x - x, s.z - z) < (s.kind === kind ? SPECIAL[kind].apart : 60))) return false;
+      special: (kind: 'hotel' | 'konbini' | 'mark', x: number, z: number) => {
+        const apart = kind === 'mark' ? MARK : SPECIAL[kind].apart;
+        if (
+          this.specials.some(s => Math.hypot(s.x - x, s.z - z) < (s.kind === kind ? apart : kind === 'mark' || s.kind === 'mark' ? 0 : 60))
+        )
+          return false;
         this.specials.push({ kind, x, z });
         return true;
       },
+      undo: () => void this.specials.pop(),
+      across: (k: number) => this.blocks.get([`${i},${j - 1}`, `${i + 1},${j}`, `${i},${j + 1}`, `${i - 1},${j}`][k]),
     };
     this.jobs.push({
       b,
       run: (function* () {
         const r = random(seed),
-          rows = yield* buildHouses(b, r, recent);
-        return yield* buildProps(b, rows, r);
+          rows = yield* buildHouses(b, plan, r, recent);
+        buildAreas(b, plan, r);
+        yield;
+        yield* openProps(b, plan, rows, r, recent);
+        yield* buildLights(b, plan, rows, r, recent);
+        return yield* buildProps(b, plan, rows, r, recent);
       })(),
     });
+  }
+  /** Кварталы по обе стороны улицы: ключи и номера их сторон. */
+  private both(s: Street): [string, number][] {
+    const { i, j } = s.a;
+    return s.axis
+      ? [
+          [`${i},${j}`, 3],
+          [`${i - 1},${j}`, 1],
+        ]
+      : [
+          [`${i},${j}`, 0],
+          [`${i},${j - 1}`, 2],
+        ];
+  }
+  /** Напротив квартала i,j по улице s уже стоит глухая стена. */
+  private wallAt(s: Street, i: number, j: number) {
+    return this.both(s).some(([key, k]) => key !== `${i},${j}` && this.layouts.has(key) && solid(this.layouts.get(key)!.sides[k]));
+  }
+  /** Коридор: сплошные ряды с обеих сторон. */
+  private hall(s: Street) {
+    return this.both(s).every(([key, k]) => this.layouts.has(key) && solid(this.layouts.get(key)!.sides[k]));
+  }
+  /** Длина всего, что связано перекрёстками с улицей s и ею самой, если is верно. */
+  private joined(s: Street, is: (s: Street) => boolean) {
+    const seen = new Set([s]);
+    let len = 0;
+    for (const q of seen) {
+      len += q.len;
+      for (const n of [q.a, q.b])
+        for (let w = 0; w < 4; w++) {
+          const o = this.from(n, w);
+          if (o && is(o)) seen.add(o);
+        }
+    }
+    return len;
   }
   /** Улицы и узлы общие: уходят, когда их не держит ни один квартал. */
   private forget(b: Block) {
     this.blocks.delete(b.key);
-    const p = this.patchOf.get(b.key)!;
-    this.patchOf.delete(b.key);
-    if (!--p.blocks) this.patches.splice(this.patches.indexOf(p), 1);
+    this.layouts.delete(b.key);
     for (const s of b.streets) {
       const n = this.used.get(s.key)! - 1;
       if (n) this.used.set(s.key, n);
@@ -273,81 +376,167 @@ export class City implements CityView {
     this.info.set(key, { i: bi, j: bj, used: 0 });
     return n;
   }
-  private street(i: number, j: number, axis: 0 | 1, d: DistrictId): Street {
+  private street(i: number, j: number, axis: 0 | 1): Street {
     const key = `${axis}:${i},${j}`,
       old = this.streets.get(key);
     if (old) return old;
-    const kindAt = (a: number, b: number) => this.streets.get(`${axis}:${a},${b}`)?.kind,
-      along = axis ? [kindAt(i, j - 1), kindAt(i, j + 1)] : [kindAt(i - 1, j), kindAt(i + 1, j)],
-      beside = axis ? [kindAt(i - 1, j), kindAt(i + 1, j)] : [kindAt(i, j - 1), kindAt(i, j + 1)],
-      w = { ...STREET[d] };
+    const r = this.r,
+      cells = [this.cell(i, j), axis ? this.cell(i - 1, j) : this.cell(i, j - 1)],
+      [d, e] = cells.map(c => c.d),
+      at = (a: number, b: number) => this.streets.get(`${axis}:${a},${b}`),
+      along = axis ? [at(i, j - 1), at(i, j + 1)] : [at(i - 1, j), at(i + 1, j)],
+      beside = axis ? [at(i - 1, j), at(i + 1, j)] : [at(i, j - 1), at(i, j + 1)],
+      bridge = cells.every(c => c.water),
+      shore = cells.some(c => c.water),
+      w = blend(STREET[d], STREET[e]);
     for (const k in w) {
-      for (const a of along) if (a) w[k as StreetKind]! *= ALONG[a][k as StreetKind];
-      for (const a of beside) if (a) w[k as StreetKind]! *= BESIDE[a][k as StreetKind];
+      for (const a of along) if (a) w[k as StreetKind]! *= ALONG[a.kind][k as StreetKind];
+      for (const a of beside) if (a) w[k as StreetKind]! *= BESIDE[a.kind][k as StreetKind];
     }
     // сплошные переулки утомляют и не дают развернуться: к узлу из одних переулков чаще подходит улица
     for (const [p, q] of [[i, j], axis ? [i, j + 1] : [i + 1, j]] as const) {
       const cross = (axis ? [`0:${p},${q}`, `0:${p - 1},${q}`] : [`1:${p},${q}`, `1:${p},${q - 1}`]).map(k => this.streets.get(k)?.kind);
       if (cross.every(k => k === 'lane')) w.lane = (w.lane ?? 0) * 0.35;
     }
-    const kind = this.r.weigh(w) ?? 'street',
+    if (shore) w.lane = 0;
+    const kind = r.weigh(w) ?? 'street',
       a = this.node(i, j),
       b = axis ? this.node(i, j + 1) : this.node(i + 1, j),
-      s: Street = { key, axis, a, b, kind, ...PROFILE[kind], wires: this.r.chance(WIRES[d][kind] ?? 0), mood: 'quiet', lamp: 0, bridge: false, len: 0 };
+      wires = !shore && r.chance(((WIRES[d][kind] ?? 0) + (WIRES[e][kind] ?? 0)) / 2),
+      s: Street = { key, axis, a, b, kind, ...PROFILE[kind], wires, mood: 'quiet', lamp: 0, bridge, len: 0 };
     s.len = axisOf(s).len;
+    this.temper(s, d, e, shore, along, beside);
     this.streets.set(key, s);
     return s;
   }
-  /** Район: ближайшее пятно, если дотягивается; иначе новое. Не подошёл соседям — обычная улица. */
-  private choose(i: number, j: number): DistrictId {
+  /** Характер и свет: продолжают линию, пока не кончился отрезок; потом меняются. */
+  private temper(s: Street, d: DistrictId, e: DistrictId, shore: boolean, along: (Street | undefined)[], beside: (Street | undefined)[]) {
+    const r = this.r,
+      // вместе с соседними такими же: яркое и тёмное не тянутся
+      length = (m: StreetMood) => this.joined(s, o => o.mood === m),
+      fits = (m: StreetMood) =>
+        (m !== 'strip' || (!shore && length(m) <= STRIP_MAX)) &&
+        (m !== 'dark' || length(m) <= DARK_MAX) &&
+        (m !== 'trees' || s.kind !== 'lane'),
+      on = along.filter(a => !!a),
+      go = on.find(a => this.lines.get(a)!.mood.left > 0 && fits(a.mood)) ?? (on.length > 1 ? on.find(a => fits(a.mood)) : undefined);
+    let mood: Stretch, lamp: Stretch;
+    if (go) {
+      s.mood = go.mood;
+      mood = this.lines.get(go)!.mood;
+      mood.left--;
+    } else {
+      const w = blend(MOODS[d], MOODS[e]);
+      for (const k in w) {
+        const m = k as StreetMood;
+        w[m]! *= MOOD_KIND[s.kind][m] ?? 0;
+        for (const a of on) if (a.mood === m) w[m] = 0;
+        for (const a of beside) if (a?.mood === m) w[m]! *= m === 'strip' ? 0.1 : 0.6;
+      }
+      if (!fits('strip') || length('strip') > s.len + 1) w.strip = 0;
+      if (!fits('dark')) w.dark = 0;
+      s.mood = r.weigh(w) ?? 'quiet';
+      mood = { left: r.int(...MOOD_RUN) - 1 };
+    }
+    const lit = on.find(a => this.lines.get(a)!.lamp.left > 0);
+    if (lit) {
+      s.lamp = lit.lamp;
+      lamp = this.lines.get(lit)!.lamp;
+      lamp.left--;
+    } else {
+      // цвет фонарей — первое, чем улица отличается от соседней
+      const [p, q] = [LAMPS[d], LAMPS[e]],
+        w = [0, 1, 2].map(c => p[c] * q[c] * (beside.some(o => o?.lamp === c) ? 0.15 : 1));
+      s.lamp = Number(r.weigh({ 0: w[0], 1: w[1], 2: w[2] })) as Street['lamp'];
+      lamp = { left: r.int(4, 9) };
+    }
+    this.lines.set(s, { mood, lamp });
+  }
+  /** Решение о месте i,j: район, вода, середина парка. Ближайшее пятно, если дотягивается; иначе новое. Не подошёл соседям — обычная улица. */
+  private cell(i: number, j: number): Cell {
     const key = `${i},${j}`,
-      x = (i + 0.5) * CELL.w,
+      old = this.cells.get(key);
+    if (old) return old;
+    const x = (i + 0.5) * CELL.w,
       z = -(j + 0.5) * CELL.d;
     let best: Patch | null = null,
       near = 1;
     for (const p of this.patches) {
-      const q = Math.hypot(p.x - x, p.z - z) / p.r;
+      const q = reach(p, x, z);
       if (q <= near) {
         near = q;
         best = p;
       }
     }
     if (!best) {
-      const r = this.r,
-        dx = x - this.car.x,
-        dz = z - this.car.z,
-        n = Math.hypot(dx, dz) || 1,
-        w: Partial<Record<DistrictId, number>> = {};
-      let sum = 0;
-      for (const d of LIVE) sum += this.share[d];
-      for (const d of LIVE) {
-        // чего давно не было, то вероятнее
-        w[d] = Math.pow(WANTED[d]! / (this.share[d] / sum + 0.04), 1.6);
-        for (const p of this.patches) {
-          const gap = Math.hypot(p.x - x, p.z - z) - p.r;
-          if (gap < 260) w[d]! *= p.d === d ? 0.01 : (NEXT_DISTRICT[p.d][d] ?? 0.1);
-        }
-      }
-      const d = this.only ?? r.weigh(w) ?? 'plain',
-        R = r.range(...REACH[d]),
-        // середина пятна дальше от машины: край города растёт наружу
-        k = n < 200 ? 0 : R * 0.75;
-      best = { d, r: R, x: x + (dx / n) * k, z: z + (dz / n) * k, blocks: 0 };
-      this.patches.push(best);
+      this.patches.push((best = this.spread(i, j, x, z)));
       for (const q in this.share) this.share[q] *= 0.94;
+      near = reach(best, x, z);
     }
-    best.blocks++;
-    this.patchOf.set(key, best);
-    if (this.only) return this.only;
-    for (const [a, b] of [
-      [i - 1, j],
-      [i + 1, j],
-      [i, j - 1],
-      [i, j + 1],
-    ]) {
-      const o = this.blocks.get(`${a},${b}`) ?? this.jobs.find(q => q.b.i === a && q.b.j === b)?.b;
-      if (o && !NEAR[o.district][best.d]) return 'plain';
+    best.cells++;
+    const bed = best.bed,
+      n = bed ? (bed.axis ? i : j) - bed.line : -1,
+      c: Cell = { i, j, d: best.d, patch: best, water: n >= 0 && n < (bed?.wide ?? 0), green: best.d === 'park' && near < 0.72 };
+    if (!this.only)
+      for (const [a, b] of [
+        [i - 1, j],
+        [i + 1, j],
+        [i, j - 1],
+        [i, j + 1],
+      ]) {
+        const o = this.cells.get(`${a},${b}`);
+        if (o && !NEAR[o.d][c.d]) c.d = 'plain';
+      }
+    this.cells.set(key, c);
+    return c;
+  }
+  /** Новое пятно, которое накрывает клетку i,j и растёт от машины наружу. */
+  private spread(i: number, j: number, x: number, z: number): Patch {
+    const r = this.r,
+      dx = x - this.car.x,
+      dz = z - this.car.z,
+      n = Math.hypot(dx, dz) || 1,
+      w: Partial<Record<DistrictId, number>> = {};
+    let sum = 0;
+    for (const d of LIVE) sum += this.share[d];
+    for (const d of LIVE) {
+      // чего давно не было, то вероятнее
+      w[d] = Math.pow(WANTED[d]! / (this.share[d] / sum + 0.04), 1.6);
+      for (const p of this.patches) {
+        const gap = (reach(p, x, z) - 1) * p.r;
+        if (gap < 260) w[d]! *= p.d === d ? 0.01 : (NEXT_DISTRICT[p.d][d] ?? 0.1);
+      }
     }
-    return best.d;
+    const d = this.only ?? r.weigh(w) ?? 'plain',
+      R = r.range(...REACH[d]),
+      // середина пятна дальше от машины: край города растёт наружу
+      k = n < 200 ? 0 : R * 0.75;
+    if (d !== 'river') return { d, r: R, x: x + (dx / n) * k, z: z + (dz / n) * k, cells: 0, bed: null };
+    const axis = r.chance(0.5) ? 0 : 1,
+      out = (v: number) => (n < 200 ? 0 : v < 0 ? -1 : 1),
+      wide = r.chance(WIDE_RIVER) ? 2 : 1,
+      // первой стоит набережная: до воды один квартал
+      line = axis ? i + (out(dx) || 1) - (dx < 0 ? wide - 1 : 0) : j + (out(-dz) || 1) - (dz > 0 ? wide - 1 : 0);
+    return {
+      d,
+      r: R,
+      x: axis ? (line + wide / 2) * CELL.w : x + out(dx) * R * 0.6,
+      z: axis ? z + out(dz) * R * 0.6 : -(line + wide / 2) * CELL.d,
+      cells: 0,
+      bed: { axis, line, wide },
+    };
   }
 }
+/** Расстояние до середины пятна в долях его размера; у реки пятно вытянуто вдоль русла. */
+const reach = (p: Patch, x: number, z: number) => {
+  if (!p.bed) return Math.hypot(p.x - x, p.z - z) / p.r;
+  const { axis, wide } = p.bed,
+    across = (wide / 2 + 1.1) * (axis ? CELL.w : CELL.d);
+  return Math.max(Math.abs(axis ? p.z - z : p.x - x) / p.r, Math.abs(axis ? p.x - x : p.z - z) / across);
+};
+/** Вкус двух районов вместе. */
+const blend = <K extends string>(a: Partial<Record<K, number>>, b: Partial<Record<K, number>>) => {
+  const w: Partial<Record<K, number>> = {};
+  for (const k in a) if (a[k] && b[k]) w[k] = Math.sqrt(a[k]! * b[k]!);
+  return w;
+};
