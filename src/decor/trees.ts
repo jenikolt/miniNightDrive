@@ -1,5 +1,6 @@
 // Деревья: круглая крона, хвойное, плакучее, голое. Ствол и листва — одна сетка и один материал: вид дерева стоит одного вызова на дальность.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Ctx } from '../core/types';
 import { Pool } from '../core/pool';
 import { rng } from '../core/anim';
@@ -180,18 +181,26 @@ function carved(root: THREE.Object3D, cell: Cell) {
 export class TreePool {
   pools: Pool[] = [];
   constructor(ctx: Ctx, mat: THREE.Material, t: (typeof TREES)[number], max: number, cut: number, range: number) {
-    for (const lo of [false, true]) {
-      const name = t.name + (lo ? 'Lo' : ''),
-        geo = ctx.assets.has(name) ? carved(ctx.assets.model(name), t.cell) : grow(t.cell, lo),
-        p = new Pool(geo, mat, { max, range: lo ? range : cut, from: lo ? cut + 1e-3 : 0, attrs: { instanceColor: 3 } });
-      p.mesh.instanceColor = p.mesh.geometry.getAttribute('instanceColor') as THREE.InstancedBufferAttribute;
-      p.mesh.name = 'decor:' + name;
-      p.mesh.userData.noMirror = true;
-      // мокрая дорога на компьютере отражает и кроны: хватает дальних
-      if (ctx.quality.rich) p.mesh.layers.enable(1);
-      ctx.scene.add(p.mesh);
-      this.pools.push(p);
-    }
+    // свет считается в вершинах: одинаковые точки обязательно общие
+    const geo = [false, true].map(lo => {
+        const name = t.name + (lo ? 'Lo' : ''),
+          g = mergeVertices(ctx.assets.has(name) ? carved(ctx.assets.model(name), t.cell) : grow(t.cell, lo), 1e-4);
+        g.name = name;
+        return g;
+      }),
+      put = (g: THREE.BufferGeometry, from: number, to: number, tag = '') => {
+        const p = new Pool(g, mat, { max, range: to, from, attrs: { instanceColor: 3 } });
+        p.mesh.instanceColor = p.mesh.geometry.getAttribute('instanceColor') as THREE.InstancedBufferAttribute;
+        p.mesh.name = 'decor:' + g.name + tag;
+        p.mesh.userData.noMirror = true;
+        ctx.scene.add(p.mesh);
+        this.pools.push(p);
+        return p;
+      };
+    put(geo[0], 0, cut);
+    put(geo[1], cut + 1e-3, range);
+    // мокрая дорога на компьютере отражает кроны размытыми мазками: хватает простых и близких
+    if (ctx.quality.rich) put(geo[1], 0, 45, ':road').mesh.layers.set(1);
   }
   add(key: string, m: THREE.Matrix4, c: THREE.Color) {
     for (const p of this.pools) p.add(key, m, c.r, c.g, c.b);
