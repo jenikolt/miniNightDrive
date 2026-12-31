@@ -8,7 +8,8 @@ const arg = (k, d) => process.argv.find(a => a.startsWith(`--${k}=`))?.split('='
   n = +arg('n', 10),
   only = arg('only', '').split(',').filter(Boolean).map(Number),
   dir = path.join(ROOT, 'qa/tmp/music'),
-  NAMES = ['до', 'ре♭', 'ре', 'ми♭', 'ми', 'фа', 'соль♭', 'соль', 'ля♭', 'ля', 'си♭', 'си'];
+  NAMES = ['до', 'ре♭', 'ре', 'ми♭', 'ми', 'фа', 'соль♭', 'соль', 'ля♭', 'ля', 'си♭', 'си'],
+  MINOR = ['до', 'до♯', 'ре', 'ми♭', 'ми', 'фа', 'фа♯', 'соль', 'соль♯', 'ля', 'си♭', 'си'];
 mkdirSync(dir, { recursive: true });
 const m = await core(),
   bank = loadBank(m),
@@ -29,7 +30,7 @@ songs.forEach((t, i) => {
     clean = through(m, raw, false),
     id = String(i + 1).padStart(2, '0'),
     p = t.plan,
-    row = `${id} «${t.title}» ${NAMES[(t.key + (p.mode === 'minor' ? 9 : 0)) % 12]} ${p.mode === 'minor' ? 'минор' : 'мажор'}, ${t.bpm} уд/мин, рисунок ${p.groove.id}, ${Math.floor(t.sec / 60)}:${String(Math.round(t.sec % 60)).padStart(2, '0')}, мелодия ${p.lead}, соло ${p.solo}`;
+    row = `${id} «${t.title}» ${p.mode === 'minor' ? MINOR[(t.key + 9) % 12] + ' минор' : NAMES[t.key] + ' мажор'}, ${t.bpm} уд/мин, рисунок ${p.groove.id}, ${Math.floor(t.sec / 60)}:${String(Math.round(t.sec % 60)).padStart(2, '0')}, мелодия ${p.lead}, соло ${p.solo}`;
   save(path.join(dir, `${id}.mp3`), tape, t.title);
   save(path.join(dir, `${id}-clean.mp3`), clean, `${t.title} (без плёнки)`);
   list.push(row);
