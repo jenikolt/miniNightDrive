@@ -35,6 +35,11 @@ export interface Env {
   mood: Record<'neon' | 'lanes' | 'downtown' | 'plain', number>;
   /** 0..1: камера снаружи. Больше 0.5 — салон и стёкла не рисуются, в ctx.scene стоит кузов машины; звук города открыт. */
   outside: number;
+  /** Насколько мы у воды и в парке, 0..1, плавно. */
+  river: number;
+  park: number;
+  /** На мосту, 0..1, плавно. */
+  bridge: number;
 }
 /** Машина для сцены: состояние правил, сглаженное между шагами, и подвеска поверх. Только чтение. */
 export interface CarView extends Omit<Drive, 'upcoming'> {

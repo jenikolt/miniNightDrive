@@ -24,6 +24,10 @@ declare const __TEXTURES__: string[];
 /** Сдвиг начала координат: дальше этого от машины числа в шейдерах начинают дрожать. */
 const REBASE = 900;
 export async function boot(canvas: HTMLCanvasElement) {
+  const t00 = performance.now(),
+    /** Сколько прошло к каждому шагу запуска, мс: читает qa/start.mjs. */
+    marks: [string, number][] = [],
+    mark = (n: string) => marks.push([n, Math.round(performance.now() - t00)]);
   const params = new URLSearchParams(location.search),
     qa = params.has('qa'),
     settings: Settings = loadSettings(),
@@ -31,8 +35,10 @@ export async function boot(canvas: HTMLCanvasElement) {
     events = new Emitter<Events>();
   if (params.has('film')) settings.film = params.get('film') as Settings['film'];
   document.body.classList.toggle('qa', qa);
-  const stage = new Stage(canvas, quality, qa),
-    assets = new Assets(),
+  mark('настройки');
+  const stage = new Stage(canvas, quality, qa);
+  mark('холст');
+  const assets = new Assets(),
     seed = params.has('seed') ? +params.get('seed')! : qa ? 7 : Math.floor(Math.random() * 2 ** 31),
     opts: SimOptions = {
       seed,
@@ -49,6 +55,9 @@ export async function boot(canvas: HTMLCanvasElement) {
       cover: 0,
       outside: 0,
       mood: { neon: 0, lanes: 0, downtown: 0, plain: 0 },
+      river: 0,
+      park: 0,
+      bridge: 0,
     };
   const moodOf = (d: DistrictId) => (d in env.mood ? d : 'plain') as keyof Env['mood'];
   env.mood[moodOf(sim.car.district)] = 1;
@@ -76,7 +85,9 @@ export async function boot(canvas: HTMLCanvasElement) {
   };
   const ui = createUI(ctx);
   ctx.ui = ui;
+  mark('правила');
   await assets.load(__TEXTURES__, k => ui.loading(k * 0.7), quality.rich);
+  mark('файлы');
   const rig = new Rig(ctx, stage),
     parts: { name: string; part: Part; ms: number }[] = [];
   car.update(0, 0);
@@ -97,6 +108,7 @@ export async function boot(canvas: HTMLCanvasElement) {
       console.error('Модуль', name, 'не собрался:', e);
     }
     if (name === 'art') assets.bind(ctx.mats);
+    mark(name);
     ui.loading(0.7 + 0.035 * parts.length);
     await new Promise(r => setTimeout(r));
   }
@@ -109,6 +121,7 @@ export async function boot(canvas: HTMLCanvasElement) {
   }
   stage.onResize = (w, h, W, H) => post.resize(w, h, W, H);
   stage.resize();
+  mark('обработка кадра');
   const failed = new Set<string>(),
     guard = (name: string, f: () => void) => {
       try {
@@ -132,6 +145,18 @@ export async function boot(canvas: HTMLCanvasElement) {
     car.place();
     events.emit('shift', { dx: mx, dz: mz });
   }
+  /** Под колёсами мост: ближайшая улица-мост в пределах своей проезжей части. */
+  function onBridge() {
+    const { x, z } = sim.car;
+    for (const s of sim.city.streets.values()) {
+      if (!s.bridge) continue;
+      const dx = s.b.x - s.a.x,
+        dz = s.b.z - s.a.z,
+        t = ((x - s.a.x) * dx + (z - s.a.z) * dz) / (dx * dx + dz * dz);
+      if (t > 0 && t < 1 && Math.hypot(x - s.a.x - dx * t, z - s.a.z - dz * t) < s.road) return true;
+    }
+    return false;
+  }
   function step(dt: number) {
     time += dt;
     tick(dt);
@@ -145,6 +170,9 @@ export async function boot(canvas: HTMLCanvasElement) {
     let sum = 0;
     for (const k in env.mood) sum += env.mood[k as 'neon'] = damp(env.mood[k as 'neon'], k === here ? 1 : 0, 0.25, dt);
     for (const k in env.mood) env.mood[k as 'neon'] /= sum;
+    env.river = damp(env.river, car.view.district === 'river' ? 1 : 0, 0.5, dt);
+    env.park = damp(env.park, car.view.district === 'park' ? 1 : 0, 0.5, dt);
+    env.bridge = damp(env.bridge, onBridge() ? 1 : 0, 4, dt);
     rig.update(dt, time);
     for (const { name, part } of parts) if (part.update) guard(name, () => part.update!(dt, time));
   }
@@ -203,6 +231,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     stage,
     rig,
     parts,
+    marks,
     ui,
     THREE,
     perf,
@@ -226,12 +255,18 @@ export async function boot(canvas: HTMLCanvasElement) {
     turn: (t: Turn) => sim.command({ do: 'turn', to: t }),
   };
   ctx.world.flush();
+  mark('город вокруг');
   step(1 / 30);
-  draw(1 / 30); // один кадр до прогрева: иначе шейдеры собираются дважды
+  // сначала все шейдеры разом: браузер собирает их параллельно; первый же кадр собрал бы их по одному
+  stage.scene.updateMatrixWorld();
+  stage.cabin.updateMatrixWorld();
   await Promise.race([
     Promise.all([stage.renderer.compileAsync(stage.scene, stage.camera), stage.renderer.compileAsync(stage.cabin, stage.eye)]),
     new Promise(r => setTimeout(r, 9000)),
   ]).catch(e => console.warn('Прогрев шейдеров', e));
+  mark('прогрев ' + stage.renderer.info.programs?.length);
+  draw(1 / 30);
+  mark('первый кадр ' + stage.renderer.info.programs?.length);
   step(1 / 30);
   draw(1 / 30);
   ui.loading(1);
