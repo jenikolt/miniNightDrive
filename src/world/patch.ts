@@ -12,7 +12,12 @@ export class Patch {
   private pos: THREE.BufferAttribute;
   private nor: THREE.BufferAttribute;
   private uv: THREE.BufferAttribute;
+  private road: THREE.BufferAttribute;
   private idx: THREE.BufferAttribute;
+  /** Вид и размеры участка для шейдера земли: aRoad.x, y, w следующих вершин. */
+  private kind = 0;
+  private wide = 0;
+  private deep = 0;
   private tris: Uint32Array;
   private count: Uint16Array;
   private owned = new Map<string, number>();
@@ -38,7 +43,8 @@ export class Patch {
     g.setAttribute('position', this.pos);
     g.setAttribute('normal', this.nor);
     g.setAttribute('uv', this.uv);
-    g.setAttribute('aRoad', new THREE.BufferAttribute(road, 4));
+    this.road = new THREE.BufferAttribute(road, 4).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
+    g.setAttribute('aRoad', this.road);
     g.setAttribute('aEnds', new THREE.BufferAttribute(new Int8Array(n * 4), 4));
     g.setAttribute('aTan', new THREE.BufferAttribute(new Int8Array(n * 4), 4));
     g.setIndex(this.idx);
@@ -53,8 +59,14 @@ export class Patch {
   has(owner: string) {
     return this.owned.has(owner);
   }
+  tag(kind: number, wide = 0, deep = 0) {
+    this.kind = kind;
+    this.wide = wide;
+    this.deep = deep;
+  }
   open(owner: string) {
     this.drop(owner);
+    this.tag(0);
     const s = this.free.pop();
     this.nv = this.ni = 0;
     this.slot = s ?? -1;
@@ -62,12 +74,13 @@ export class Patch {
     else this.owned.set(owner, s);
   }
   /** Вершина открытого места; номер внутри места. */
-  v(x: number, y: number, z: number, nx = 0, ny = 1, nz = 0) {
+  v(x: number, y: number, z: number, nx = 0, ny = 1, nz = 0, u = x / 4, v = z / 4) {
     const i = this.slot * this.V + this.nv;
     if (this.slot < 0 || this.nv >= this.V) return this.slot < 0 ? 0 : (this.misses++, 0);
     this.pos.setXYZ(i, x, y, z);
     this.nor.setXYZ(i, nx, ny, nz);
-    this.uv.setXY(i, x / 4, z / 4);
+    this.uv.setXY(i, u, v);
+    this.road.setXYZW(i, this.kind, this.wide, 3, this.deep);
     return this.nv++;
   }
   t(a: number, b: number, c: number) {
@@ -83,10 +96,33 @@ export class Patch {
     this.tris[i + 2] = o + c;
     this.ni += 3;
   }
+  /** Четырёхугольник a → b → c → d против часовой, если смотреть на лицо; нормаль считается сама. */
+  quad(a: number[], b: number[], c: number[], d: number[]) {
+    const ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      uz = b[2] - a[2],
+      vx = d[0] - a[0],
+      vy = d[1] - a[1],
+      vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy,
+      ny = uz * vx - ux * vz,
+      nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz);
+    if (l < 1e-6) return;
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    const i = this.v(a[0], a[1], a[2], nx, ny, nz);
+    this.v(b[0], b[1], b[2], nx, ny, nz);
+    this.v(c[0], c[1], c[2], nx, ny, nz);
+    this.v(d[0], d[1], d[2], nx, ny, nz);
+    this.t(i, i + 1, i + 2);
+    this.t(i, i + 2, i + 3);
+  }
   close() {
     if (this.slot < 0) return;
     this.count[this.slot] = this.ni;
-    for (const a of [this.pos, this.nor, this.uv]) {
+    for (const a of [this.pos, this.nor, this.uv, this.road]) {
       a.addUpdateRange(this.slot * this.V * a.itemSize, this.V * a.itemSize);
       a.needsUpdate = true;
     }

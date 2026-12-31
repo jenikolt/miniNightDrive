@@ -1,9 +1,7 @@
 // Навесное на фасад: первый этаж, лестница, кондиционеры, карнизы по стилю дома, крыша.
-import type { BaseKind, Block, House } from '../sim/schema';
-import { BASES, STYLES, wallTone, type Parts } from './parts';
-/** Шаг окон шейдера фасада (src/art/glsl/facade.ts): ставим кондиционеры под окна, а не поперёк. */
-const STEP_W = [2.1, 2.7, 1.6, 3.1, 3.3, 2.4],
-  SILL = [0.75, 0.85, 0.45, 0.95, 0.25, 0.9];
+import type { BaseKind, House } from '../sim/schema';
+import { facadeGrid } from '../art/facadeGrid';
+import { BASES, wallTone, type Parts } from './parts';
 /** Свет первого этажа: доля горящих, цвет, сила. */
 const SHOP: Record<BaseKind, readonly [number, string, number]> = {
   shop: [0.62, '#ffd9a0', 0.65],
@@ -36,20 +34,19 @@ export interface Face {
   /** Число района для шейдера. */
   dis: number;
 }
-/** Одеть фасад +z дома h (или боковой стены угловой постройки). */
-export function dress(p: Parts, b: Block, h: House, own: string, glow: Glow[], r: () => number, o: Face) {
-  const { w, h0, hf } = h,
+/** Первый этаж фасада +z дома h (или боковой стены угловой постройки). */
+export function street(p: Parts, key: string, h: House, own: string, glow: Glow[], r: () => number, o: Face) {
+  const { w, h0 } = h,
     F = h.d / 2,
-    { top, floors: n, dis } = o,
+    { top, dis } = o,
     { trim, fine, kits } = p,
-    s = h.style,
-    si = STYLES.indexOf(s);
+    s = h.style;
   const [part, hex, pow] = SHOP[h.base],
     lit = r() < part ? 1 : 0;
   if (!o.store) {
     const sw = w - 0.5,
       sh = Math.max(2.4, h0 - 0.55);
-    p.shop.add(b.key, p.at(h, 0, 0, F + 0.05, sw, sh, 1), sw, sh, 0, h.seed % 997, BASES.indexOf(h.base), h.tint, lit, dis);
+    p.shop.add(key, p.at(h, 0, 0, F + 0.05, sw, sh, 1), sw, sh, 0, h.seed % 997, BASES.indexOf(h.base), h.tint, lit, dis);
     // простенки по краям и пояс над витриной дают ей глубину
     for (const q of [-1, 1]) p.bar(trim, own, h, q * (w / 2 - 0.14), 0, F + 0.07, 0.28, h0 - 0.4, 0.16, 0.95);
     p.bar(trim, own, h, 0, h0 - 0.42, F + 0.07, w, 0.42, 0.16, 1.05);
@@ -113,23 +110,34 @@ export function dress(p: Parts, b: Block, h: House, own: string, glow: Glow[], r
       hex,
     });
   }
+}
+/** Этажи фасада +z: лестница, кондиционеры, карнизы и пояса по стилю. low — низ объёма (0 — вместе с первым этажом). */
+export function skin(p: Parts, h: House, own: string, r: () => number, low: number, top: number, n: number) {
+  const { w, hf } = h,
+    F = h.d / 2,
+    { trim, fine, kits } = p,
+    s = h.style,
+    ground = low === 0,
+    h0 = ground ? h.h0 : low,
+    g = facadeGrid(s, w, h.seed, hf),
+    // у нижнего объёма первый этаж выше остальных и уже одет
+    from = ground ? 1 : 0,
+    floor = (f: number) => (ground ? h0 + hf * (f - 1) : low + hf * f);
   // лестница — подальше от торцевых вывесок
   const blades = h.signs.filter(q => q.kind === 'blade').map(q => q.at),
     side = blades.length ? -Math.sign(blades[0] || 1) : r() < 0.5 ? -1 : 1,
-    stairs = h.stairs && w > 5 && n > 2,
+    stairs = h.stairs && ground && w > 5 && n > 2,
     sx = side * Math.max(0, w / 2 - 2);
   if (stairs)
     for (let f = 1; f < n; f++)
       for (const k of [kits.stairs, kits.stairsLo]) k.add(own, p.at(h, sx, h0 + hf * (f - 1) + 0.3, F, 1, hf / 3.2, 1));
-  const col = Math.max(1, Math.floor((w - 0.5) / STEP_W[si])),
-    step = (w - 0.5) / col;
   if (s !== 'glass' && s !== 'flats') {
-    const chance = [0.12, 0.3, 0, 0.16, 0, 0.12][si];
-    for (let f = 1; f < Math.min(n, 9); f++)
-      for (let c = 0; c < col; c++) {
-        const x = -w / 2 + 0.25 + (c + 0.5) * step;
+    const chance = s === 'pencil' ? 0.22 : s === 'concrete' ? 0.14 : 0.1;
+    for (let f = from; f < Math.min(n, 9); f++)
+      for (let c = 0; c < g.n; c++) {
+        const x = -w / 2 + 0.25 + (c + 0.5) * g.step;
         if (r() < chance && !(stairs && Math.abs(x - sx) < 2.1) && !blades.some(q => Math.abs(q - x) < 1))
-          kits.aircon.add(own, p.at(h, x, h0 + hf * (f - 1) + SILL[si] - 0.72, F));
+          kits.aircon.add(own, p.at(h, x, floor(f) + g.sill - 0.72, F));
       }
   }
   if (s === 'brick') {
@@ -138,58 +146,37 @@ export function dress(p: Parts, b: Block, h: House, own: string, glow: Glow[], r
     const q = Math.max(1, Math.round(w / 3)),
       tone = wallTone('brick', h.tint, 1.6, p.c);
     for (let i = 0; i < q; i++) kits.cornice.add(own, p.at(h, -w / 2 + ((i + 0.5) * w) / q, top - 0.42, F, w / q / 3, 1, 1), tone);
-    if (n > 3) p.bar(trim, own, h, 0, h0 + hf - 0.1, F + 0.06, w, 0.22, 0.16, 1.4);
+    if (ground && n > 3) p.bar(trim, own, h, 0, h0 + hf - 0.1, F + 0.06, w, 0.22, 0.16, 1.4);
     for (let i = 0, k = Math.floor(w / 1.1); i < k; i++)
       p.bar(fine, own, h, -w / 2 + ((i + 0.5) * w) / k, top - 1.05, F + 0.2, 0.18, 0.32, 0.36, 1.4);
   } else if (s === 'pencil') {
     for (const q of [-1, 1]) p.bar(trim, own, h, q * (w / 2 - 0.13), h0, F + 0.1, 0.26, top - h0 + 0.5, 0.24, 1.15);
     p.bar(trim, own, h, 0, top - 0.1, F + 0.02, w, 0.68, 0.2, 1.05);
-    for (let f = 1; f < n; f++) p.bar(fine, own, h, 0, h0 + hf * f - 0.12, F + 0.05, w - 0.5, 0.2, 0.14, 1.25);
+    for (let f = from; f < n; f++) p.bar(fine, own, h, 0, floor(f) + hf - 0.12, F + 0.05, w - 0.5, 0.2, 0.14, 1.25);
   } else if (s === 'glass') {
     const k = Math.max(2, Math.round(w / 4.8));
     for (let i = 0; i <= k; i++) p.bar(trim, own, h, -w / 2 + 0.1 + ((w - 0.2) * i) / k, h0, F + 0.12, 0.2, top - h0, 0.28, 1.1);
-    p.bar(trim, own, h, 0, h0 - 0.1, F + 0.9, Math.min(w, 9), 0.28, 1.9, 0.9);
+    if (ground) p.bar(trim, own, h, 0, h0 - 0.1, F + 0.9, Math.min(w, 9), 0.28, 1.9, 0.9);
     p.bar(trim, own, h, 0, top - 0.05, F, w + 0.1, 0.8, 0.3, 1.2);
   } else if (s === 'concrete') {
-    for (let f = 1; f < n; f++) p.bar(fine, own, h, 0, h0 + hf * (f - 1) - 0.1, F + 0.1, w + 0.06, 0.24, 0.26, 1.15);
+    for (let f = from; f < n; f++) p.bar(fine, own, h, 0, floor(f) - 0.1, F + 0.1, w + 0.06, 0.24, 0.26, 1.15);
     p.bar(trim, own, h, 0, top - 0.15, F + 0.02, w + 0.1, 0.74, 0.24, 1.1);
   } else if (s === 'flats') {
+    // у части домов балконы через один
     const bw = w - 0.5,
-      q = Math.max(1, Math.round(bw / 3));
-    for (let f = 1; f < n; f++)
+      q = Math.max(1, Math.round(bw / 3)),
+      gap = h.seed % 3 === 0 && q > 2;
+    for (let f = from; f < n; f++)
       for (let i = 0; i < q; i++) {
+        if (gap && i % 2) continue;
         const x = -bw / 2 + ((i + 0.5) * bw) / q,
-          y = h0 + hf * (f - 1) + 0.1;
+          y = floor(f) + 0.1;
         for (const k of [kits.balcony, kits.balconyLo]) k.add(own, p.at(h, x, y, F, bw / q / 3, 1, 1));
         if (r() < 0.45) kits.aircon.add(own, p.at(h, x + 0.7, y + 0.02, F));
       }
     p.bar(trim, own, h, 0, top - 0.1, F + 0.5, w, 0.25, 1.2, 1.05);
-  } else {
-    p.bar(trim, own, h, 0, h0 - 0.05, F + 0.3, w - 0.2, 0.14, 0.75, 0.8);
+  } else if (s === 'tile') {
+    if (ground) p.bar(trim, own, h, 0, h0 - 0.05, F + 0.3, w - 0.2, 0.14, 0.75, 0.8);
     if (h.roof !== 'pitched') p.bar(trim, own, h, 0, top - 0.2, F + 0.03, w + 0.12, 0.7, 0.24, 1.2);
-  }
-}
-export function roof(p: Parts, b: Block, h: House, own: string, H: number, r: () => number) {
-  const { trim, kits } = p,
-    { w, d } = h,
-    F = d / 2;
-  if (h.roof === 'pitched') {
-    const c = wallTone('concrete', h.tint, 0.55, p.c);
-    p.pitched.add(b.key, p.at(h, 0, H - 0.02, 0, w + 0.5, 1.3 + d * 0.09, d + 1), c.r, c.g, c.b);
-    return;
-  }
-  if (h.style !== 'glass' && h.floors > 3 && w > 6) p.bar(p.crown, b.key, h, (r() - 0.5) * (w - 4), H, -F + 3, 3, 2.5, 3.2, 0.9);
-  if (h.roof === 'tank')
-    for (const k of [kits.tank, kits.tankLo]) k.add(own, p.at(h, (r() < 0.5 ? -1 : 1) * Math.max(0, w / 2 - 2.2), H, F - 2.6, 1, 1, 1));
-  else if (h.roof === 'aircon')
-    for (let i = 0, k = 1 + Math.floor(r() * 3); i < k; i++) p.bar(p.crown, b.key, h, -w / 2 + 1.3 + i * 1.7, H, F - 1.8, 1.3, 1.5, 1, 1.1);
-  else if (h.roof === 'antenna') kits.antenna.add(own, p.at(h, (r() - 0.5) * (w - 2.4), H, F - 1.6));
-  else if (h.roof === 'billboard') {
-    const q = h.signs.find(q => q.kind === 'roof');
-    if (!q) return;
-    if (kits.billboard.ready)
-      for (const k of [kits.billboard, kits.billboardLo])
-        k.add(b.key, p.at(h, q.at, q.y - (2.7 * q.h) / 2.9, F - 0.85, q.w / 5.9, q.h / 2.9, 1));
-    else for (const k of [-0.4, 0, 0.4]) p.bar(p.crown, b.key, h, q.at + k * q.w, H, F - 1.05, 0.16, q.y + q.h / 2 - H, 0.16, 0.5);
   }
 }

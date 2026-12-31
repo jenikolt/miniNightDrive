@@ -5,9 +5,13 @@ import type { Ctx } from '../core/types';
 import type { Seen } from '../core/pool';
 import { streetAt } from '../sim/curve';
 import { rng } from '../core/anim';
-import { axisOf, INWARD } from '../sim/shape';
-import { dress, roof, type Glow } from './dress';
-import { PAR, Parts } from './parts';
+import { axisOf, INWARD, overlap, type Box } from '../sim/shape';
+import { skin, street, type Glow } from './dress';
+import { moved, roof, stairBlock, volumes } from './forms';
+import { within } from './ground';
+import { deck, deco, shed, slab, wood } from './styles';
+import { wall } from './walls';
+import { PAR, Parts, STYLES } from './parts';
 import { SeenList } from './seen';
 const DISTRICT: Record<string, number> = { neon: 0, lanes: 1, downtown: 2, plain: 3 };
 /** Середина квартала: высота от и до, доля башен, высота башен. */
@@ -17,6 +21,8 @@ const CORE: Record<string, readonly [number, number, number, number]> = {
   downtown: [24, 48, 0.4, 100],
   plain: [12, 24, 0.12, 45],
 };
+/** То же для просторных кварталов: не выше трёх этажей. */
+const LOW = [4, 9, 0, 0] as const;
 interface Chunk {
   key: string;
   /** Точки вдоль половины стороны квартала, абсолютные. */
@@ -61,8 +67,8 @@ export class Houses {
     this.parted = [this.p.trim, this.p.fine, ...Object.values(kits)];
   }
   private get shells() {
-    const { facade, back, glass, pitched } = this.p;
-    return [facade, back, glass, pitched];
+    const { facade, back, glass, pitched, tier } = this.p;
+    return [facade, back, glass, pitched, tier];
   }
   /** Кварталы в конусе взгляда. */
   get ahead(): readonly Seen[] {
@@ -72,54 +78,87 @@ export class Houses {
     return this.p.parts;
   }
   private house(b: Block, h: House, own: string, chunk: Chunk, facing: number, list: Chunk[]) {
-    const { p } = this;
-    const r = rng(h.seed ^ 0x51ed27),
+    const { p } = this,
+      { glow } = chunk,
+      r = rng(h.seed ^ 0x51ed27),
       dis = DISTRICT[b.district] ?? 3,
-      { w, d, h0, hf, floors: n } = h,
+      { w, d, h0 } = h,
       F = d / 2,
-      H = h0 + hf * (n - 1),
-      { kits, trim, crown } = p,
-      s = h.style;
-
-    // первый этаж: у магазинчика он утоплен, остальное — стена с витриной
-    const store = h.base === 'konbini' && kits.konbini.ready && w > 6.4,
-      tall = s === 'glass' && n > 14,
-      cut = tall ? Math.floor(n * (0.35 + 0.35 * r())) : n,
-      low = h0 + hf * (cut - 1),
-      inset = tall ? 1 + r() * 1.6 : 0;
-    if (store) {
-      const D = 1.12;
-      p.shell(b.key, h, 0, 0, -D / 2, w, h0, d - D, h0, 1, 0, 0, dis);
-      p.shell(b.key, h, 0, h0, 0, w, low - h0 + PAR, d, 0, cut - 1, 1, h.lit, dis);
-      const k = (w - 0.6) / 7;
-      kits.konbini.add(own, this.p.at(h, 0, 0.02, F - D, k, 1, 1));
-      for (const q of [-1, 1]) p.bar(trim, own, h, q * (w / 2 - 0.15), 0, F - D / 2, 0.3, h0, D, 1);
-      p.bar(trim, own, h, 0, 3.2, F - D / 2, w, h0 - 3.2 + 0.02, D, 1);
-    } else p.shell(b.key, h, 0, 0, 0, w, low + PAR, d, h0, cut, 0, h.lit, dis);
-    if (tall)
-      p.shell(
-        b.key,
-        h,
-        r() < 0.5 ? 0 : inset * 0.4,
-        low,
-        -inset / 2,
-        w - inset * 2,
-        H - low + PAR,
-        d - inset,
-        0,
-        n - cut,
-        cut,
-        h.lit,
-        dis,
-        s,
-        true,
-      );
-    if (s === 'glass') p.bar(crown, b.key, h, 0, H, -1, (w - inset * 2) * 0.62, 3.4, d * 0.5, 0.8);
-    dress(p, b, h, own, chunk.glow, r, { top: low, floors: cut, store, dis });
-    // угловой дом: стена на вторую улицу — тоже фасад
-    for (const q of [-1, 1]) this.flank(b, h, q, facing, low, cut, dis, r, list);
-    roof(p, b, h, own, H, r);
-    this.rear(b, h, H, r, dis);
+      { kits, trim } = p,
+      s = h.style,
+      parts = volumes(h, r),
+      first = parts[0],
+      last = parts[parts.length - 1],
+      low = first.y1;
+    if (s === 'wood') wood(p, b.key, h, own, glow, r, dis, this.clear(b, h, facing));
+    else if (s === 'shed') shed(p, b.key, h, own, glow, r, dis);
+    else if (s === 'deck') deck(p, b.key, h, own, glow, r, dis);
+    else if (s === 'slab') slab(p, b.key, h, own, glow, r, dis);
+    else {
+      // первый этаж: у магазинчика он утоплен, остальное — стена с витриной
+      const store = h.base === 'konbini' && kits.konbini.ready && w > 6.4;
+      if (store) {
+        const D = 1.12,
+          k = (w - 0.6) / 7;
+        p.shell(b.key, h, 0, 0, -D / 2, w, h0, d - D, h0, 1, 0, 0, dis);
+        p.shell(b.key, h, 0, h0, 0, w, low - h0 + PAR, d, 0, first.floors - 1, 1, h.lit, dis);
+        kits.konbini.add(own, p.at(h, 0, 0.02, F - D, k, 1, 1));
+        for (const q of [-1, 1]) p.bar(trim, own, h, q * (w / 2 - 0.15), 0, F - D / 2, 0.3, h0, D, 1);
+        p.bar(trim, own, h, 0, 3.2, F - D / 2, w, h0 - 3.2 + 0.02, D, 1);
+      } else p.shell(b.key, h, 0, 0, 0, w, low + PAR, d, h0, first.floors, 0, h.lit, dis);
+      for (const v of parts)
+        if (v.below) p.shell(b.key, v.h, 0, v.y0, 0, v.h.w, v.y1 - v.y0 + PAR, v.h.d, 0, v.floors, v.below, h.lit, dis, s, true);
+      street(p, b.key, h, own, glow, r, { top: low, floors: first.floors, store, dis });
+      for (const v of parts) {
+        if (s === 'deco') deco(p, b.key, v, own, r, v === last);
+        else skin(p, v.h, own, r, v.y0, v.y1, v.floors);
+      }
+      // лестничный блок делит фасад и поднимается над крышей
+      if ((s === 'concrete' || s === 'flats') && !h.scene && !store && !h.signs.length && h.floors > 3 && w > 11 && r() < 0.5)
+        stairBlock(p, b.key, last.h, last.y1, r() < 0.5 ? -1 : 1, dis);
+      roof(p, b.key, last.h, own, last.y1, r);
+    }
+    // угловой дом: стена на вторую улицу — тоже фасад; остальные открытые стены — с трубами и лестницами
+    for (const q of [-1, 1] as const) {
+      if (s !== 'wood' && s !== 'shed' && s !== 'deck' && s !== 'slab' && this.flank(b, h, q, facing, low, first.floors, dis, r, list)) continue;
+      if (this.open(b, h, q)) for (const v of parts) wall(p, own, v, q > 0 ? 1 : 3, glow, r);
+    }
+    if (b.plan === 'row' && this.rear(b, h, last.y1, r, dis)) return;
+    this.yard(b, h, r, dis);
+    for (const v of parts) wall(p, own, v, 2, glow, r);
+  }
+  /** Свободно перед фасадом до задней линии тротуара, м. */
+  private clear(b: Block, h: House, k: number) {
+    const s = b.streets[k],
+      ax = axisOf(s),
+      F = h.d / 2,
+      at = ax.project(h.x + Math.sin(h.yaw) * F, h.z + Math.cos(h.yaw) * F);
+    return at.side * INWARD[k] - s.road / 2 - s.walk;
+  }
+  /** Сбоку (q: 1 справа, −1 слева) шире 3.4 м ничего не стоит: стену видно. */
+  private open(b: Block, h: House, q: number) {
+    const v = moved(h, q * (h.w / 2 + 1.8), 0, 3.4, h.d * 0.7);
+    for (const o of b.houses) if (o !== h && Math.abs(o.x - v.x) + Math.abs(o.z - v.z) < 70 && overlap(o, v) > 0) return false;
+    return true;
+  }
+  /** Прямоугольник не задевает домов (кроме своего) и открытых участков. */
+  private vacant(b: Block, q: Box, own: House | null, m = 0.3) {
+    const c = Math.cos(q.yaw),
+      s = Math.sin(q.yaw);
+    for (const o of b.houses) if (o !== own && Math.abs(o.x - q.x) + Math.abs(o.z - q.z) < 90 && overlap(o, q) > m) return false;
+    for (const a of b.areas) {
+      if (within(a.pts, q.x, q.z)) return false;
+      for (const u of [-0.5, 0, 0.5])
+        for (const v of [-0.5, 0, 0.5]) if (within(a.pts, q.x + c * u * q.w + s * v * q.d, q.z - s * u * q.w + c * v * q.d, 0.4)) return false;
+      const t = Math.max(q.w, q.d) / 2 + 1;
+      for (const p of a.pts) {
+        const dx = p.x - q.x,
+          dz = p.z - q.z;
+        if (Math.abs(dx) + Math.abs(dz) > t * 3) continue;
+        if (Math.abs(dx * c - dz * s) < q.w / 2 && Math.abs(dx * s + dz * c) < q.d / 2) return false;
+      }
+    }
+    return true;
   }
   private flank(b: Block, h: House, q: number, facing: number, low: number, floors: number, dis: number, r: () => number, list: Chunk[]) {
     const nx = q * Math.cos(h.yaw),
@@ -159,9 +198,11 @@ export class Houses {
         },
         c = this.nearest(list, v);
       p.shell(b.key, v, 0, 0, 0, v.w, low + PAR - 0.04, 2, h.h0, floors, 0, h.lit, dis);
-      dress(p, b, v, c.key, c.glow, r, { top: low, floors, store: false, dis });
-      return;
+      street(p, b.key, v, c.key, c.glow, r, { top: low, floors, store: false, dis });
+      skin(p, v, c.key, r, 0, low, floors);
+      return true;
     }
+    return false;
   }
   private nearest(list: Chunk[], h: House) {
     const x = h.x + Math.sin(h.yaw) * (h.d / 2 + 3),
@@ -184,7 +225,7 @@ export class Houses {
     }
     return true;
   }
-  /** Задний дом закрывает щели между соседями. У углов квартала — сколько помещается. */
+  /** В плотном ряду задний дом закрывает щели между соседями. У углов квартала — сколько помещается. */
   private rear(b: Block, h: House, H: number, r: () => number, dis: number) {
     const c = Math.cos(h.yaw),
       s = Math.sin(h.yaw),
@@ -200,7 +241,8 @@ export class Houses {
       R = reach(1),
       hh = Math.max(5, H * (0.55 + r() * 0.35)),
       lit = h.lit * 0.5;
-    if (L <= 0 || R <= 0) return;
+    if (L <= 0 || R <= 0) return false;
+    if (b.areas.length && !this.vacant(b, moved(h, (R - L) / 2, -h.d / 2 - 2.6, L + R, 5), h, 6)) return false;
     this.p.shell(
       b.key,
       h,
@@ -215,9 +257,10 @@ export class Houses {
       0,
       lit,
       dis,
-      h.style === 'glass' ? 'concrete' : h.style,
+      h.style === 'glass' || STYLES.indexOf(h.style) > 5 ? 'concrete' : h.style,
       true,
     );
+    return true;
   }
   /** Щель справа от дома: стенка или калитка в глубине и лампа над чёрным ходом. */
   private alley(b: Block, h: House, own: string, chunk: Chunk) {
@@ -259,17 +302,42 @@ export class Houses {
       return;
     }
   }
+  /** Двор за домом: сарай или гараж и глухая стенка, чтобы в просвете была не пустая земля. */
+  private yard(b: Block, h: House, r: () => number, dis: number) {
+    const { p } = this,
+      B = -h.d / 2;
+    if (r() < 0.5) {
+      const w = 3 + r() * 3.5,
+        d = 2.8 + r() * 2.2,
+        hh = 2.3 + r() * 0.6,
+        v = { ...moved(h, (r() - 0.5) * h.w, B - d / 2 - 2.2 - r() * 6, w, d), style: r() < 0.5 ? ('shed' as const) : ('wood' as const), seed: h.seed + 77, tint: r() };
+      if (this.vacant(b, v, h) && this.inside(b, v.x, v.z)) {
+        p.shell(b.key, v, 0, 0, 0, w, hh, d, 0, 0, 0, 0, dis, v.style, true);
+        p.slope(p.crown, b.key, v, 0, hh + 0.02, 0, w + 0.4, 0.12, d + 0.5, r() < 0.5 ? 0.45 : -0.45, 0.8);
+      }
+    }
+    if (r() < 0.55) {
+      const w = h.w + 1 + r() * 5,
+        z = B - 3 - r() * 9,
+        v = moved(h, (r() - 0.5) * 3, z, w, 0.4);
+      if (this.vacant(b, v, h) && this.inside(b, v.x, v.z)) p.bar(p.trim, b.key, { ...v, style: 'concrete' }, 0, 0, 0, w, 1.5 + r() * 0.5, 0.16, 0.8);
+    }
+  }
   /** Середина квартала: корпуса, которые видны над крышами первого ряда. */
   private core(b: Block) {
+    // просторный квартал: только редкие низкие корпуса в глубине; у площадей, стоянок, парка и воды середина пустая
+    if (b.plan !== 'row' && b.plan !== 'loose') return;
     const r = rng(b.seed ^ 0x2f6b),
-      [h1, h2, chance, tower] = CORE[b.district] ?? CORE.plain,
+      loose = b.plan === 'loose',
+      back = loose ? 25 : 18,
+      [h1, h2, chance, tower] = loose ? LOW : (CORE[b.district] ?? CORE.plain),
       dis = DISTRICT[b.district] ?? 3,
       // углы середины: от узла внутрь на полдороги, тротуар и глубину домов
       q = b.nodes.map((n, i) => {
         const sj = b.streets[i === 0 || i === 1 ? 0 : 2],
           si = b.streets[i === 0 || i === 3 ? 3 : 1],
-          a = (i === 0 || i === 3 ? 1 : -1) * (si.road / 2 + si.walk + 18),
-          c = (i < 2 ? 1 : -1) * (sj.road / 2 + sj.walk + 18);
+          a = (i === 0 || i === 3 ? 1 : -1) * (si.road / 2 + si.walk + back),
+          c = (i < 2 ? 1 : -1) * (sj.road / 2 + sj.walk + back);
         return { x: n.x + n.ix * a + n.jx * c, z: n.z + n.iz * a + n.jz * c };
       }),
       p = (u: number, v: number) => ({
@@ -293,16 +361,18 @@ export class Houses {
       yaw = Math.atan2(-(e1.z - e0.z), e1.x - e0.x);
     for (let i = 0; i < nu; i++)
       for (let j = 0; j < nv; j++) {
-        if (r() < 0.12) continue;
+        if (r() < (loose ? 0.45 : 0.12)) continue;
         const c = p((i + 0.5) / nu, (j + 0.5) / nv),
           high = r() < chance,
           H = high ? tower * (0.6 + 0.4 * r()) : h1 + (h2 - h1) * r() * r(),
           k = high ? 0.55 + r() * 0.2 : 0.75 + r() * 0.3,
           style: HouseStyle = high && r() < 0.6 ? 'glass' : r() < 0.5 ? 'concrete' : b.district === 'lanes' ? 'flats' : 'brick',
           hf = 3.2,
-          h = { x: c.x, z: c.z, yaw, tint: r(), seed: Math.floor(r() * 1e6), hf, style } as House;
+          h = { x: c.x, z: c.z, yaw, w: (W / nu) * k, d: (D / nv) * k, tint: r(), seed: Math.floor(r() * 1e6), hf, style } as House;
+        if (!this.vacant(b, h, null)) continue;
         this.p.shell(b.key, h, 0, 0, 0, (W / nu) * k, H, (D / nv) * k, 0, Math.floor(H / hf), 0, 0.1 + r() * 0.2, dis, style, true);
         if (high) this.p.bar(this.p.crown, b.key, h, 0, H, 0, (W / nu) * k * 0.5, 3.5, (D / nv) * k * 0.5, 0.8);
+        else if (loose && r() < 0.6) this.p.gable(b.key, h, H + PAR - 0.6, h.w + 0.6, 1.2 + h.d * 0.1, h.d + 0.8);
       }
   }
   *build(b: Block): Generator<void, void, void> {

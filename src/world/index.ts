@@ -236,6 +236,12 @@ export function createWorld(ctx: Ctx): Part {
       seen,
       budget: BUDGET,
       closest: () => closest,
+      /** Подставные кварталы: правила изменены снаружи, всё строим заново. */
+      rebuild() {
+        warm = true;
+        for (const l of lots.values()) raze(l);
+        world.flush();
+      },
       stats: () => Object.fromEntries(Object.entries({ ...roads.parts, ...houses.parts }).map(([k, p]) => [k, [p.used, p.misses]])),
     };
   return {

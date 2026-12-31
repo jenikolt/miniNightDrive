@@ -7,6 +7,7 @@ import { Pool, type Seen } from '../core/pool';
 import { ROAD } from '../core/layout';
 import { cornerOf } from '../sim/shape';
 import { Cut, cross, raw, roadMat, tAt, type P2 } from './bend';
+import { Ground } from './ground';
 import { Patch } from './patch';
 import { SeenList } from './seen';
 export const KERB = 0.16;
@@ -68,6 +69,7 @@ export class Roads {
   private cross: Patch;
   private corner: Patch;
   private edge: Patch;
+  private land: Ground;
   private cut = new Cut();
   private streetsSeen = new SeenList();
   private nodesSeen = new SeenList();
@@ -116,8 +118,9 @@ export class Roads {
       },
     );
     this.cross = new Patch(road, blocks * 2, 1 + 4 * (M + 1), 3 * 4 * (M + 1));
-    this.corner = new Patch(walk, blocks, 4 * 2 * (M + 1) + 25, 3 * (4 * 2 * M + 24));
+    this.corner = new Patch(walk, blocks, 4 * 2 * (M + 1), 3 * 4 * 2 * M);
     this.edge = new Patch(curb, blocks, 4 * 4 * (M + 1), 3 * 4 * 4 * M, far);
+    this.land = new Ground(ctx, blocks);
     for (const [name, q] of Object.entries(this.parts)) {
       q.mesh.name = 'world:' + name;
       q.mesh.userData.noMirror = true;
@@ -125,7 +128,7 @@ export class Roads {
     }
   }
   get parts(): Record<string, Pool | Patch> {
-    return { road: this.road, walk: this.walk, curb: this.curb, cross: this.cross, corner: this.corner, edge: this.edge };
+    return { road: this.road, walk: this.walk, curb: this.curb, cross: this.cross, corner: this.corner, edge: this.edge, ...this.land.parts };
   }
   /** Квартал стал известен правилам: запоминаем улицы у перекрёстков, строим позже. */
   know(b: Block) {
@@ -281,7 +284,8 @@ export class Roads {
     const { x: ox, z: oz } = this.ctx.origin,
       { corner, edge, rev, P, Q } = this,
       o = { x: 0, z: 0, dx: 0, dz: 0 },
-      yard: P2[] = [];
+      yard: P2[] = [],
+      brink: P2[] = [];
     this.walk.drop(b.key);
     this.curb.drop(b.key);
     corner.open(b.key);
@@ -299,11 +303,16 @@ export class Roads {
         p.x -= ox;
         p.z -= oz;
         yard.push(p);
+        const e = run.at(i / 4, s.road / 2 + s.walk + 0.02, { x: 0, z: 0 });
+        e.x -= ox;
+        e.z -= oz;
+        brink.push(e);
       }
       const q = this.nodes.get(b.nodes[side].key)!;
       this.bend(q, side, false, P);
       this.bend(q, side, true, Q);
       yard.push({ x: Q[1].x, z: Q[1].z });
+      brink.push({ x: Q[1].x, z: Q[1].z });
       let a0 = 0;
       for (let i = 0; i <= M; i++) {
         const u = i / M,
@@ -329,15 +338,9 @@ export class Roads {
         a0 = a;
       }
     }
-    const n = yard.length;
-    let mx = 0,
-      mz = 0;
-    for (const p of yard) ((mx += p.x / n), (mz += p.z / n));
-    const m = corner.v(mx, C - 0.02, mz);
-    for (const p of yard) corner.v(p.x, C - 0.02, p.z);
-    for (let i = 0; i < n; i++) corner.t(m, m + 1 + ((i + 1) % n), m + 1 + i);
     corner.close();
     edge.close();
+    this.land.build(b, yard, brink);
   }
   build(b: Block) {
     let again = false;
@@ -365,6 +368,7 @@ export class Roads {
     this.curb.drop(b.key);
     this.corner.drop(b.key);
     this.edge.drop(b.key);
+    this.land.drop(b.key);
     const left = [...this.blocks.values()];
     for (const s of b.streets)
       if (!left.some(o => o.streets.includes(s))) {
@@ -404,6 +408,7 @@ export class Roads {
   /** Тротуары — только в конусе взгляда: в зеркалах их нет. */
   showSides(seen: readonly Seen[]) {
     for (const p of [this.walk, this.curb, this.corner, this.edge]) p.show(seen);
+    this.land.show(seen);
   }
   shift(dx: number, dz: number) {
     for (const p of Object.values(this.parts)) p.shift(dx, dz);
